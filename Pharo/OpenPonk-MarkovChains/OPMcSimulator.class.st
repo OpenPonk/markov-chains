@@ -20,7 +20,8 @@ Class {
 		'runButton',
 		'pauseButton',
 		'resumeButton',
-		'stateTable'
+		'stateTable',
+		'highlighter'
 	],
 	#category : 'OpenPonk-MarkovChains-Simulations',
 	#package : 'OpenPonk-MarkovChains',
@@ -28,50 +29,73 @@ Class {
 }
 
 { #category : 'layout' }
+OPMcSimulator class >> controlButtonsRowLayout [
+
+	^ SpBoxLayout newLeftToRight
+		  add: #startButton;
+		  add: #stopButton;
+		  add: #resetButton;
+		  yourself
+]
+
+{ #category : 'layout' }
 OPMcSimulator class >> defaultLayout [
 
 	^ SpBoxLayout newTopToBottom
-		  add: (SpBoxLayout newLeftToRight
-				   add: #inputLabel width: 40;
-				   add: #input;
-					add: #idleLabel width: 45;
-					add: #idleInput width: 60;
-				   yourself)
-		  height: self toolbarHeight;
-		  add: (SpBoxLayout newLeftToRight
-				   add: #startButton;
-				   add: #stopButton;
-				   add: #resetButton;
-				   yourself)
-		  height: self toolbarHeight;
-		  add: (SpBoxLayout newLeftToRight
-				   add: #backButton;
-				   add: #nextButton;
-				   add: #runButton;
-				   add: SpNullPresenter new;
-				   yourself)
-		  height: self toolbarHeight;
-		  add: (SpBoxLayout newLeftToRight
-				   add: #pauseButton;
-					add: #resumeButton;
-				   add: SpNullPresenter new;
-				   yourself)
-		  height: self toolbarHeight;
+		  add: self inputRowLayout height: self toolbarHeight;
+		  add: self controlButtonsRowLayout height: self toolbarHeight;
+		  add: self navigationRowLayout height: self toolbarHeight;
+		  add: self pauseResumeRowLayout height: self toolbarHeight;
 		  add: 'List of States' expand: false;
-		  add: (SpBoxLayout newLeftToRight 
-					add: #stateTable;
-					"add: #stateList;"
-					"add: SpNullPresenter new;"
-					yourself);
-		  "height: 100;"
-		  "add: SpNullPresenter new;"
+		  add: self statesTableLayout;
+		  yourself
+]
+
+{ #category : 'layout' }
+OPMcSimulator class >> inputRowLayout [
+
+	^ SpBoxLayout newLeftToRight
+		  add: #inputLabel width: 40;
+		  add: #input;
+		  add: #idleLabel width: 45;
+		  add: #idleInput width: 60;
+		  yourself
+]
+
+{ #category : 'layout' }
+OPMcSimulator class >> navigationRowLayout [
+
+	^ SpBoxLayout newLeftToRight
+		  add: #backButton;
+		  add: #nextButton;
+		  add: #runButton;
+		  add: SpNullPresenter new;
+		  yourself
+]
+
+{ #category : 'layout' }
+OPMcSimulator class >> pauseResumeRowLayout [
+
+	^ SpBoxLayout newLeftToRight
+		  add: #pauseButton;
+		  add: #resumeButton;
+		  add: SpNullPresenter new;
+		  yourself
+]
+
+{ #category : 'layout' }
+OPMcSimulator class >> statesTableLayout [
+
+	^ SpBoxLayout newLeftToRight
+		  add: #stateTable;
 		  yourself
 ]
 
 { #category : 'actions' }
 OPMcSimulator >> backAction [
-	recognizer back.
-	recognizer consumed ifEmpty: [ backButton disable. ].
+
+	self stepRecognizerBack.
+	recognizer consumed ifEmpty: [ backButton disable ].
 	nextButton enable.
 	runButton enable.
 	self listOfStates
@@ -80,6 +104,12 @@ OPMcSimulator >> backAction [
 { #category : 'actions' }
 OPMcSimulator >> backButton [
 	^ backButton
+]
+
+{ #category : 'private' }
+OPMcSimulator >> canStartSimulation [
+
+	^ true
 ]
 
 { #category : 'initialization' }
@@ -137,6 +167,19 @@ OPMcSimulator >> connectPresenters [
 		addColumn: (SpStringTableColumn title: 'States' evaluated: #name);
 		addColumn: (SpStringTableColumn title: 'Enterings' evaluated: #activations)
 	
+]
+
+{ #category : 'private' }
+OPMcSimulator >> handleRecognizerFailure: aRecognizer [
+	"Hook for subclasses reacting to recognizer failure."
+
+	
+]
+
+{ #category : 'accessing' }
+OPMcSimulator >> highlighter [
+
+	^ highlighter ifNil: [ highlighter := OPDiagramHighlighter on: diagramController ]
 ]
 
 { #category : 'actions' }
@@ -206,6 +249,14 @@ OPMcSimulator >> inputLabel [
 	^ inputLabel
 ]
 
+{ #category : 'accessing' }
+OPMcSimulator >> inputPresenters [
+
+	^ {
+		  input.
+		  idleInput }
+]
+
 { #category : 'actions' }
 OPMcSimulator >> listOfStates [ 
 		
@@ -217,11 +268,11 @@ OPMcSimulator >> listOfStates [
 
 { #category : 'actions' }
 OPMcSimulator >> nextAction [
+
 	backButton enable.
-	recognizer 
-		resume;
-		next.
-	self listOfStates 
+	recognizer resume.
+	self stepRecognizerNext.
+	self listOfStates
 ]
 
 { #category : 'actions' }
@@ -263,11 +314,10 @@ OPMcSimulator >> recognizer [
 
 { #category : 'actions' }
 OPMcSimulator >> resetAction [
-	diagramController model elements
-		do: [ :each | OPMcShapeHighlighter unhighlight: (diagramController roassalShapeForModel: each) ].
+
+	self highlighter clearAll.
 	self resetStateEntries.
-	stateTable 
-		items: #().
+	stateTable items: #(  )
 ]
 
 { #category : 'actions' }
@@ -284,17 +334,15 @@ OPMcSimulator >> resetStateEntries [
 { #category : 'actions' }
 OPMcSimulator >> resumeAction [
 
-	input disable.
-	idleInput disable.
+	self inputPresenters do: #disable.
 	startButton disable.
 	stopButton enable.
 	backButton disable.
 	nextButton disable.
 	pauseButton enable.
 	resumeButton disable.
-	recognizer
-		resume;
-		nextUpToEnd
+	recognizer resume.
+	self runRecognizerToEnd
 ]
 
 { #category : 'actions' }
@@ -304,11 +352,12 @@ OPMcSimulator >> resumeButton [
 
 { #category : 'actions' }
 OPMcSimulator >> runAction [
+
 	nextButton disable.
 	backButton disable.
 	runButton disable.
 	pauseButton enable.
-	recognizer nextUpToEnd
+	self runRecognizerToEnd
 ]
 
 { #category : 'actions' }
@@ -316,10 +365,17 @@ OPMcSimulator >> runButton [
 	^ runButton
 ]
 
+{ #category : 'private' }
+OPMcSimulator >> runRecognizerToEnd [
+
+	recognizer nextUpToEnd
+]
+
 { #category : 'actions' }
 OPMcSimulator >> startAction [
-	input disable.
-	idleInput disable.
+
+	self canStartSimulation ifFalse: [ ^ self ].
+	self inputPresenters do: #disable.
 	startButton disable.
 	stopButton enable.
 	backButton disable.
@@ -327,10 +383,7 @@ OPMcSimulator >> startAction [
 	runButton enable.
 	resetButton disable.
 	self resetAction.
-	recognizer 
-		input: self inputData
-		startingAt: (diagramController model states detect: #isNormal)
-		for: self idleData
+	self startRecognizer
 ]
 
 { #category : 'actions' }
@@ -338,11 +391,28 @@ OPMcSimulator >> startButton [
 	^ startButton
 ]
 
+{ #category : 'private' }
+OPMcSimulator >> startRecognizer [
+
+	recognizer input: self inputData startingAt: (diagramController model states detect: #isNormal) for: self idleData
+]
+
+{ #category : 'private' }
+OPMcSimulator >> stepRecognizerBack [
+
+	recognizer back
+]
+
+{ #category : 'private' }
+OPMcSimulator >> stepRecognizerNext [
+
+	recognizer next
+]
+
 { #category : 'actions' }
 OPMcSimulator >> stopAction [
 
-	input enable.
-	idleInput enable.
+	self inputPresenters do: #enable.
 	startButton enable.
 	stopButton disable.
 	backButton disable.
@@ -351,13 +421,19 @@ OPMcSimulator >> stopAction [
 	resetButton enable.
 	pauseButton disable.
 	resumeButton disable.
-	recognizer stop.
-	diagramController model elements do: [ :each | OPMcShapeHighlighter unhighlight: (diagramController roassalShapeForModel: each) ]
+	self stopRecognizer.
+	self highlighter clearAll
 ]
 
 { #category : 'actions' }
 OPMcSimulator >> stopButton [
 	^ stopButton
+]
+
+{ #category : 'private' }
+OPMcSimulator >> stopRecognizer [
+
+	recognizer stop
 ]
 
 { #category : 'actions' }
@@ -366,38 +442,27 @@ OPMcSimulator >> watchRecognizer: aRecognizer [
 	aRecognizer
 		when: OPMcRecognizerSuccess
 		do: [ :ann |
-			OPMcShapeHighlighter
-				highlightNode: (diagramController roassalShapeForModel: ann place)
-				with: Color green.
-			nextButton disable.
-			backButton enable.
-			pauseButton disable.
-			runButton disable.
-			self listOfStates ]
+				self highlighter highlightStrokeOfModel: ann place color: Color green.
+				nextButton disable.
+				backButton enable.
+				pauseButton disable.
+				runButton disable.
+				self listOfStates ]
 		for: self.
 	aRecognizer
 		when: OPMcRecognizerFailure
 		do: [ :ann |
-			OPMcShapeHighlighter
-				highlightNode: (diagramController roassalShapeForModel: ann place)
-				with: Color red.
-			nextButton disable.
-			backButton enable.
-			pauseButton disable.
-			runButton disable.
-			self listOfStates ]
+				self highlighter highlightStrokeOfModel: ann place color: Color red.
+				nextButton disable.
+				backButton enable.
+				pauseButton disable.
+				runButton disable.
+				self listOfStates.
+				self handleRecognizerFailure: aRecognizer ]
 		for: self.
-	aRecognizer
-		when: OPMcRecognizerLeave
-		do: [ :ann |
-			OPMcShapeHighlighter unhighlight:
-				(diagramController roassalShapeForModel: ann place) ]
-		for: self.
+	aRecognizer when: OPMcRecognizerLeave do: [ :ann | self highlighter restoreModel: ann place ] for: self.
 	aRecognizer
 		when: OPMcRecognizerEnter
-		do: [ :ann |
-			OPMcShapeHighlighter
-				highlight: (diagramController roassalShapeForModel: ann place)
-				with: Color orange ]
+		do: [ :ann | self highlighter highlightStrokeOfModel: ann place color: Color orange ]
 		for: self
 ]

@@ -61,20 +61,14 @@ OPMcRecognizer >> backPredicted [
 
 { #category : 'API' }
 OPMcRecognizer >> beComplete [
-	current outgoing isNil | (globalCounter = (input asNumber)) 
-		ifTrue: [ self beSuccess ]
-		ifFalse: [ self beFailure ].
-	canContinue := false
-	
-"be complete when path reaches a length equals idle (steps given by the user)"
+
+	self completeWithTargetCount: input asNumber
 ]
 
 { #category : 'actions' }
 OPMcRecognizer >> beCompletePredicted [
-	current outgoing isNil | (globalCounter = (input size)) 
-		ifTrue: [ self beSuccess ]
-		ifFalse: [ self beFailure ].
-	canContinue := false
+
+	self completeWithTargetCount: input size
 ]
 
 { #category : 'terminators' }
@@ -87,6 +81,15 @@ OPMcRecognizer >> beSuccess [
 	self announce: (OPMcRecognizerSuccess place: current)
 	
 		
+]
+
+{ #category : 'private' }
+OPMcRecognizer >> completeWithTargetCount: aTargetCount [
+
+	(current outgoing isNil or: [ globalCounter = aTargetCount ])
+		ifTrue: [ self beSuccess ]
+		ifFalse: [ self beFailure ].
+	canContinue := false
 ]
 
 { #category : 'accessing' }
@@ -151,18 +154,22 @@ OPMcRecognizer >> consumedBackNotEmpty [
 
 { #category : 'actions' }
 OPMcRecognizer >> decrementGC [
-	globalCounter = 1
-		ifFalse: [ globalCounter := globalCounter - 1 ] 
-		ifTrue: [ globalCounter  := 1 ] 
-	
+
+	self decrementGlobalCounterWithFloor: 1
 ]
 
 { #category : 'actions' }
 OPMcRecognizer >> decrementGCInclZero [
-	globalCounter = 1
-		ifFalse: [ globalCounter := globalCounter - 1 ] 
-		ifTrue: [ globalCounter  := 0 ] 
-	
+
+	self decrementGlobalCounterWithFloor: 0
+]
+
+{ #category : 'private' }
+OPMcRecognizer >> decrementGlobalCounterWithFloor: anInteger [
+
+	globalCounter := globalCounter = 1
+		                 ifTrue: [ anInteger ]
+		                 ifFalse: [ globalCounter - 1 ]
 ]
 
 { #category : 'accessing' }
@@ -179,18 +186,20 @@ OPMcRecognizer >> goTo: aPlace [
 
 { #category : 'actions' }
 OPMcRecognizer >> incrementGC [
-	globalCounter 
-		ifNotNil: [ globalCounter := globalCounter + 1 ] 
-		ifNil: [ globalCounter  := 1 ] 
-	
+
+	self incrementGlobalCounterWithDefault: 1
 ]
 
 { #category : 'actions' }
 OPMcRecognizer >> incrementGCInclZero [
-	globalCounter 
-		ifNotNil: [ globalCounter := globalCounter + 1 ] 
-		ifNil: [ globalCounter  := 0 ] 
-	
+
+	self incrementGlobalCounterWithDefault: 0
+]
+
+{ #category : 'private' }
+OPMcRecognizer >> incrementGlobalCounterWithDefault: anInteger [
+
+	globalCounter := globalCounter ifNil: [ anInteger ] ifNotNil: [ globalCounter + 1 ]
 ]
 
 { #category : 'initialization' }
@@ -203,6 +212,16 @@ OPMcRecognizer >> initialize [
 	canContinue := false
 ]
 
+{ #category : 'private' }
+OPMcRecognizer >> initializeInput: aCollection startingAt: aState for: idleTime initialCounter: anInteger [
+
+	self resetWithInitialCounter: anInteger.
+	input := aCollection.
+	idle := idleTime.
+	self goTo: aState.
+	globalCounter := anInteger
+]
+
 { #category : 'accessing' }
 OPMcRecognizer >> input: aCollection startingAt: aState [ 
 	self reset.
@@ -212,12 +231,12 @@ OPMcRecognizer >> input: aCollection startingAt: aState [
 
 { #category : 'accessing' }
 OPMcRecognizer >> input: aCollection startingAt: aState for: idleTime [
-	self reset.
-	input := aCollection.
-	idle := idleTime.
-	self goTo: aState "outgoing anyOne target".
-	globalCounter := 1.
-	
+
+	self
+		initializeInput: aCollection
+		startingAt: aState
+		for: idleTime
+		initialCounter: 1
 ]
 
 { #category : 'stepping' }
@@ -301,18 +320,14 @@ OPMcRecognizer >> nextPredicted [
 
 { #category : 'stepping' }
 OPMcRecognizer >> nextUpToEnd [
-	[ canContinue ]
-		whileTrue: [ self next.
-			(idle asNumber) second asDelay wait.
-			self currentWorld doOneCycle ]
+
+	self runUntilStoppedUsing: [ self next ]
 ]
 
 { #category : 'stepping' }
 OPMcRecognizer >> nextUpToEndPredicted [
-	[ canContinue ]
-		whileTrue: [ self nextPredicted.
-			(idle asNumber) second asDelay wait.
-			self currentWorld doOneCycle ]
+
+	self runUntilStoppedUsing: [ self nextPredicted ]
 ]
 
 { #category : 'actions' }
@@ -324,30 +339,34 @@ OPMcRecognizer >> pause [
 
 { #category : 'accessing' }
 OPMcRecognizer >> predictedInput: aCollection startingAt: aState for: idleTime [
-	self resetPredicted.
-	input := aCollection.
-	idle := idleTime.
-	self goTo: aState "outgoing anyOne target".
-	globalCounter := 0.
+
+	self
+		initializeInput: aCollection
+		startingAt: aState
+		for: idleTime
+		initialCounter: 0
 ]
 
 { #category : 'initialization' }
 OPMcRecognizer >> reset [
 
-	path := Stack new.
-	consumed := Stack new.
-	consumedBack := Stack new.
-	canContinue := true.
-	globalCounter := 1
+	self resetWithInitialCounter: 1
 ]
 
 { #category : 'initialization' }
 OPMcRecognizer >> resetPredicted [
+
+	self resetWithInitialCounter: 0
+]
+
+{ #category : 'private' }
+OPMcRecognizer >> resetWithInitialCounter: anInteger [
+
 	path := Stack new.
 	consumed := Stack new.
 	consumedBack := Stack new.
 	canContinue := true.
-	globalCounter := 0
+	globalCounter := anInteger
 ]
 
 { #category : 'stepping - auto' }
@@ -357,22 +376,33 @@ OPMcRecognizer >> resume [
 "be complete when path reaches a length equals idle (steps given by the user)"
 ]
 
+{ #category : 'private' }
+OPMcRecognizer >> runUntilStoppedUsing: aStepBlock [
+
+	[ canContinue ] whileTrue: [
+			aStepBlock value.
+			idle asNumber second asDelay wait.
+			self currentWorld doOneCycle ]
+]
+
 { #category : 'actions' }
 OPMcRecognizer >> stop [
-	canContinue := false.
-	path := Stack new.
-	consumed := Stack new.
-	consumedBack := Stack new.
-	globalCounter := 1
 
+	self stopWithInitialCounter: 1
 ]
 
 { #category : 'actions' }
 OPMcRecognizer >> stopPredicted [
+
+	self stopWithInitialCounter: 0
+]
+
+{ #category : 'private' }
+OPMcRecognizer >> stopWithInitialCounter: anInteger [
+
 	canContinue := false.
 	path := Stack new.
 	consumed := Stack new.
 	consumedBack := Stack new.
-	globalCounter := 0
-
+	globalCounter := anInteger
 ]
