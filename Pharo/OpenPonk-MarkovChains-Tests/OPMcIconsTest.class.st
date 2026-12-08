@@ -1,0 +1,109 @@
+"
+Verifies per-theme caching, icon provider resolution, alpha preservation, and dark-theme luminance adaptation for Markov Chain icons.
+"
+Class {
+	#name : 'OPMcIconsTest',
+	#superclass : 'TestCase',
+	#category : 'OpenPonk-MarkovChains-Tests-Icons',
+	#package : 'OpenPonk-MarkovChains-Tests',
+	#tag : 'Icons'
+}
+
+{ #category : 'helpers' }
+OPMcIconsTest >> alphaValuesOf: aForm [
+
+	| form32 width height values |
+	form32 := aForm asFormOfDepth: 32.
+	form32 unhibernate.
+	width := form32 width.
+	height := form32 height.
+	values := ByteArray new: width * height.
+	1 to: values size do: [ :index | values at: index put: ((form32 bits at: index) bitShift: -24) ].
+	^ values
+]
+
+{ #category : 'helpers' }
+OPMcIconsTest >> averageOpaqueLuminanceOf: aForm [
+
+	| form32 bits opaqueCount luminanceSum |
+	form32 := aForm asFormOfDepth: 32.
+	form32 unhibernate.
+	bits := form32 bits.
+	opaqueCount := 0.
+	luminanceSum := 0.0.
+	1 to: bits size do: [ :index |
+			| pixel alpha |
+			pixel := bits at: index.
+			alpha := pixel bitShift: -24.
+			alpha > 16 ifTrue: [
+					| red green blue |
+					red := ((pixel bitShift: -16) bitAnd: 255) / 255.0.
+					green := ((pixel bitShift: -8) bitAnd: 255) / 255.0.
+					blue := (pixel bitAnd: 255) / 255.0.
+					opaqueCount := opaqueCount + 1.
+					luminanceSum := luminanceSum + (Color r: red g: green b: blue) luminance ] ].
+	opaqueCount = 0 ifTrue: [ ^ 0.0 ].
+	^ luminanceSum / opaqueCount
+]
+
+{ #category : 'running' }
+OPMcIconsTest >> tearDown [
+
+	OPIcons resetIcons.
+	super tearDown
+]
+
+{ #category : 'tests' }
+OPMcIconsTest >> testAllIconsCachePerThemeAndAdaptInDarkThemes [
+
+	| iconSelectors lightForms |
+	iconSelectors := #( #opMcDiagramIcon #opMcStateIcon #opMcTransitionIcon ).
+	lightForms := Dictionary new.
+	OPIconThemeAdapter useUITheme: PharoLightTheme new during: [
+			OPIcons resetIcons.
+			iconSelectors do: [ :selector |
+					| firstForm secondForm |
+					firstForm := OPMcIcons perform: selector.
+					secondForm := OPMcIcons perform: selector.
+					self assert: firstForm isForm description: (String streamContents: [ :stream |
+								 stream nextPutAll: 'OPMcIcons>>#'.
+								 stream nextPutAll: selector asString.
+								 stream nextPutAll: ' must return a Form' ]).
+					self assert: secondForm identicalTo: firstForm.
+					lightForms at: selector put: firstForm ] ].
+
+	{
+		PharoDarkTheme new.
+		DarkBlueTheme new } do: [ :darkTheme |
+			OPIconThemeAdapter useUITheme: darkTheme during: [
+					iconSelectors do: [ :selector |
+							| lightForm darkForm cachedDarkForm lightAlphas darkAlphas |
+							lightForm := lightForms at: selector.
+							darkForm := OPMcIcons perform: selector.
+							cachedDarkForm := OPMcIcons perform: selector.
+							self assert: cachedDarkForm identicalTo: darkForm.
+							self assert: darkForm extent equals: lightForm extent.
+							lightAlphas := self alphaValuesOf: lightForm.
+							darkAlphas := self alphaValuesOf: darkForm.
+							1 to: lightAlphas size do: [ :index |
+							(lightAlphas at: index) = 0 ifTrue: [ self assert: (darkAlphas at: index) equals: 0 ] ].
+							self assert: (self averageOpaqueLuminanceOf: darkForm) > 0.65 description: (String streamContents: [ :stream |
+										 stream nextPutAll: 'Dark-adapted OPMcIcons>>#'.
+										 stream nextPutAll: selector asString.
+										 stream nextPutAll: ' must achieve luminance above 0.65' ]) ] ] ]
+]
+
+{ #category : 'tests' }
+OPMcIconsTest >> testInheritsFromOPIconsAndResolvesThroughIconProvider [
+
+	| expectedSelectors provider |
+	expectedSelectors := #( #opMcDiagramIcon #opMcStateIcon #opMcTransitionIcon ).
+	self assert: OPMcIcons superclass identicalTo: OPIcons.
+	self assertCollection: OPMcIcons iconSelectors hasSameElements: expectedSelectors.
+	provider := OPIconProvider new.
+	OPIconThemeAdapter useUITheme: PharoDarkTheme new during: [
+			| resolvedIcon |
+			resolvedIcon := provider iconNamed: #opMcDiagramIcon ifAbsent: [ nil ].
+			self assert: resolvedIcon isForm description: 'OPIconProvider must resolve OPMcIcons selectors'.
+			self assert: resolvedIcon identicalTo: OPMcIcons opMcDiagramIcon ]
+]

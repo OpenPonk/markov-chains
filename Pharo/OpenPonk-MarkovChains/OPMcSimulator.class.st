@@ -21,7 +21,9 @@ Class {
 		'pauseButton',
 		'resumeButton',
 		'stateTable',
-		'highlighter'
+		'highlighter',
+		'highlightedPlace',
+		'highlightRole'
 	],
 	#category : 'OpenPonk-MarkovChains-Simulations',
 	#package : 'OpenPonk-MarkovChains',
@@ -169,11 +171,25 @@ OPMcSimulator >> connectPresenters [
 	
 ]
 
+{ #category : 'accessing' }
+OPMcSimulator >> diagramTheme [
+
+	^ diagramController diagramElement ifExists: [ :diagram | diagram diagramTheme ] else: [ OPDiagramTheme current ]
+]
+
 { #category : 'private' }
 OPMcSimulator >> handleRecognizerFailure: aRecognizer [
 	"Hook for subclasses reacting to recognizer failure."
 
 	
+]
+
+{ #category : 'accessing' }
+OPMcSimulator >> highlightColorForRole: aRoleSymbol [
+
+	aRoleSymbol == #success ifTrue: [ ^ self diagramTheme successColor ].
+	aRoleSymbol == #failure ifTrue: [ ^ self diagramTheme errorColor ].
+	^ self diagramTheme warningColor
 ]
 
 { #category : 'accessing' }
@@ -229,8 +245,12 @@ OPMcSimulator >> initializePresenters [
 OPMcSimulator >> initializeWindow: aWindow [
 
 	super initializeWindow: aWindow.
-	aWindow initialExtent: 400 @ 400.
-	aWindow title: 'Markov Chain Simulator'
+	OPDiagramTheme announcer unsubscribe: self.
+	OPDiagramTheme announcer when: OPThemeChanged send: #refreshTheme to: self.
+	aWindow
+		initialExtent: 400 @ 400;
+		title: 'Markov Chain Simulator';
+		whenClosedDo: [ OPDiagramTheme announcer unsubscribe: self ]
 ]
 
 { #category : 'actions' }
@@ -284,6 +304,7 @@ OPMcSimulator >> nextButton [
 OPMcSimulator >> openOn: aDiagramController [
 
 	diagramController := aDiagramController.
+	self application: aDiagramController editor application.
 	self open
 ]
 
@@ -312,9 +333,32 @@ OPMcSimulator >> recognizer [
 	^ recognizer
 ]
 
+{ #category : 'updating' }
+OPMcSimulator >> refreshButtonIcons [
+
+	startButton icon: (self iconNamed: #glamorousThrough).
+	stopButton icon: (self iconNamed: #stop).
+	resetButton icon: (self iconNamed: #smallUpdate).
+	backButton icon: (self iconNamed: #back).
+	nextButton icon: (self iconNamed: #forward).
+	runButton icon: (self iconNamed: #smallDoIt).
+	pauseButton icon: (self iconNamed: #testYellow).
+	resumeButton icon: (self iconNamed: #smallDoIt)
+]
+
+{ #category : 'updating' }
+OPMcSimulator >> refreshTheme [
+
+	self refreshButtonIcons.
+	(highlightedPlace isNotNil and: [ highlightRole isNotNil ]) ifTrue: [
+		self highlighter highlightStrokeOfModel: highlightedPlace color: (self highlightColorForRole: highlightRole) ]
+]
+
 { #category : 'actions' }
 OPMcSimulator >> resetAction [
 
+	highlightedPlace := nil.
+	highlightRole := nil.
 	self highlighter clearAll.
 	self resetStateEntries.
 	stateTable items: #(  )
@@ -422,6 +466,8 @@ OPMcSimulator >> stopAction [
 	pauseButton disable.
 	resumeButton disable.
 	self stopRecognizer.
+	highlightedPlace := nil.
+	highlightRole := nil.
 	self highlighter clearAll
 ]
 
@@ -442,7 +488,9 @@ OPMcSimulator >> watchRecognizer: aRecognizer [
 	aRecognizer
 		when: OPMcRecognizerSuccess
 		do: [ :ann |
-				self highlighter highlightStrokeOfModel: ann place color: Color green.
+				highlightedPlace := ann place.
+				highlightRole := #success.
+				self highlighter highlightStrokeOfModel: ann place color: (self highlightColorForRole: #success).
 				nextButton disable.
 				backButton enable.
 				pauseButton disable.
@@ -452,7 +500,9 @@ OPMcSimulator >> watchRecognizer: aRecognizer [
 	aRecognizer
 		when: OPMcRecognizerFailure
 		do: [ :ann |
-				self highlighter highlightStrokeOfModel: ann place color: Color red.
+				highlightedPlace := ann place.
+				highlightRole := #failure.
+				self highlighter highlightStrokeOfModel: ann place color: (self highlightColorForRole: #failure).
 				nextButton disable.
 				backButton enable.
 				pauseButton disable.
@@ -460,9 +510,19 @@ OPMcSimulator >> watchRecognizer: aRecognizer [
 				self listOfStates.
 				self handleRecognizerFailure: aRecognizer ]
 		for: self.
-	aRecognizer when: OPMcRecognizerLeave do: [ :ann | self highlighter restoreModel: ann place ] for: self.
+	aRecognizer
+		when: OPMcRecognizerLeave
+		do: [ :ann |
+				highlightedPlace == ann place ifTrue: [
+						highlightedPlace := nil.
+						highlightRole := nil ].
+				self highlighter restoreModel: ann place ]
+		for: self.
 	aRecognizer
 		when: OPMcRecognizerEnter
-		do: [ :ann | self highlighter highlightStrokeOfModel: ann place color: Color orange ]
+		do: [ :ann |
+				highlightedPlace := ann place.
+				highlightRole := #enter.
+				self highlighter highlightStrokeOfModel: ann place color: (self highlightColorForRole: #enter) ]
 		for: self
 ]

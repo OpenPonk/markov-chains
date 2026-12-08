@@ -31,9 +31,9 @@ OPMcStateShape >> renderBasicShape [
 
 	^ RSCircle new
 		  size: 50;
-		  color: Color white;
+		  color: self diagramTheme surfaceColor;
 		  border: (RSBorder new
-				   color: Color black;
+				   color: self diagramTheme inkColor;
 				   width: 1.5;
 				   yourself);
 		  yourself
@@ -45,7 +45,7 @@ OPMcStateShape >> renderShapeDetails [
 	super renderShapeDetails.
 
 	label := RSLabel new
-		         color: Color black;
+		         color: self diagramTheme textColor;
 		         height: 11;
 		         model: self;
 		         yourself.
@@ -57,8 +57,21 @@ OPMcStateShape >> renderShapeDetails [
 OPMcStateShape >> selectableInteraction [
 
 	^ super selectableInteraction
-		  highlightBorderColor: Color blue;
+		  highlightBorderColor: [ self diagramTheme selectionColor ];
 		  yourself
+]
+
+{ #category : 'rendering' }
+OPMcStateShape >> updateBorderColorFromTheme [
+
+	self roassalShape propertyAt: OPRSSelectable ifPresent: [ :selectable |
+			| key |
+			key := selectable copyKey , 'border'.
+			self roassalShape properties at: key ifPresent: [ :savedBorders |
+					savedBorders do: [ :eachBorder | eachBorder color: self diagramTheme inkColor ].
+					self roassalShape borderColor: self diagramTheme selectionColor.
+					^ self ] ].
+	self roassalShape borderColor: self diagramTheme inkColor
 ]
 
 { #category : 'rendering' }
@@ -67,4 +80,14 @@ OPMcStateShape >> updateRenderFromModel [
 	label text: self modelElement name.
 	super updateRenderFromModel.
 	roassalShape signalUpdate
+]
+
+{ #category : 'rendering' }
+OPMcStateShape >> updateRenderFromTheme [
+
+	self isRendered ifFalse: [ ^ self ].
+	self roassalShape color: self diagramTheme surfaceColor.
+	self updateBorderColorFromTheme.
+	label color: self diagramTheme textColor.
+	super updateRenderFromTheme
 ]

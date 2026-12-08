@@ -153,21 +153,55 @@ OPMcSimulatorTest >> testSteppingBackToEmptyDisablesBackButtonAndResetClearsStat
 { #category : 'tests' }
 OPMcSimulatorTest >> testTerminalBoxMorphDarkThemeColorScheme [
 
-	| terminalBox darkTheme |
+	| lightTheme darkTheme darkBlueTheme boxMorph darkBlueDiagramTheme |
+	lightTheme := PharoLightTheme new.
 	darkTheme := PharoDarkTheme new.
-	terminalBox := OPMcTerminalBoxMorph new.
-	terminalBox stub theme willReturn: darkTheme.
+	darkBlueTheme := DarkBlueTheme new.
+	{
+		lightTheme.
+		darkTheme.
+		darkBlueTheme } do: [ :uiTheme |
+			| expectedTheme |
+			expectedTheme := OPDiagramTheme forUITheme: uiTheme.
+			boxMorph := OPMcTerminalBoxMorph new.
+			boxMorph stub theme willReturn: uiTheme.
+			boxMorph initializeColorScheme.
+			self assert: boxMorph defaultBorderColor equals: expectedTheme inkColor.
 
-	terminalBox initializeColorScheme.
+			boxMorph normal.
+			self assert: boxMorph color equals: uiTheme windowColor.
+			self assert: boxMorph borderColor equals: expectedTheme inkColor.
 
-	terminalBox normal.
-	self assert: terminalBox color equals: darkTheme windowColor.
-	terminalBox processed.
-	self assert: terminalBox color equals: Color paleOrange muchDarker.
-	terminalBox failure.
-	self assert: terminalBox color equals: Color paleRed muchDarker.
-	terminalBox success.
-	self assert: terminalBox color equals: Color paleGreen muchDarker
+			boxMorph processed.
+			self assert: boxMorph color equals: (expectedTheme adaptFillColor: Color paleOrange).
+			self assert: boxMorph borderColor equals: expectedTheme warningColor.
+			self
+				assert: (expectedTheme contrastRatioBetween: uiTheme textColor and: boxMorph color) >= 4.5
+				description: 'Processed terminal box must preserve WCAG AA text contrast'.
+
+			boxMorph failure.
+			self assert: boxMorph color equals: (expectedTheme adaptFillColor: Color paleRed).
+			self assert: boxMorph borderColor equals: expectedTheme errorColor.
+			self
+				assert: (expectedTheme contrastRatioBetween: uiTheme textColor and: boxMorph color) >= 4.5
+				description: 'Failure terminal box must preserve WCAG AA text contrast'.
+
+			boxMorph success.
+			self assert: boxMorph color equals: (expectedTheme adaptFillColor: Color paleGreen).
+			self assert: boxMorph borderColor equals: expectedTheme successColor.
+			self
+				assert: (expectedTheme contrastRatioBetween: uiTheme textColor and: boxMorph color) >= 4.5
+				description: 'Success terminal box must preserve WCAG AA text contrast' ].
+
+	boxMorph := OPMcTerminalBoxMorph new.
+	boxMorph stub theme willReturn: lightTheme.
+	boxMorph initializeColorScheme.
+	boxMorph success.
+	boxMorph stub theme willReturn: darkBlueTheme.
+	boxMorph themeChanged.
+	darkBlueDiagramTheme := OPDiagramTheme forUITheme: darkBlueTheme.
+	self assert: boxMorph color equals: (darkBlueDiagramTheme adaptFillColor: Color paleGreen).
+	self assert: boxMorph borderColor equals: darkBlueDiagramTheme successColor
 ]
 
 { #category : 'tests' }
@@ -181,7 +215,7 @@ OPMcSimulatorTest >> testWatchRecognizerHighlightsFailureRedAndDisablesRunContro
 
 	simulator nextButton click.
 	gammaShape := diagramController roassalShapeForModel: stateGamma.
-	self assert: gammaShape borderColor equals: Color red.
+	self assert: gammaShape borderColor equals: simulator diagramTheme errorColor.
 	self deny: simulator nextButton isEnabled description: 'Failure must disable nextButton'.
 	self assert: simulator backButton isEnabled description: 'Failure must enable backButton'.
 	self deny: simulator pauseButton isEnabled description: 'Failure must disable pauseButton'.

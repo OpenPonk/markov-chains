@@ -3,32 +3,33 @@ An icon utility provider supplying visual icons for Markov Chain diagrams, state
 "
 Class {
 	#name : 'OPMcIcons',
-	#superclass : 'Object',
+	#superclass : 'OPIcons',
 	#category : 'OpenPonk-MarkovChains-Icons',
 	#package : 'OpenPonk-MarkovChains',
 	#tag : 'Icons'
 }
 
-{ #category : 'icons' }
+{ #category : 'accessing - icons' }
 OPMcIcons class >> opMcDiagramIcon [
+	"Answers the icon for a Markov chain diagram."
 
-	^ Form fromBinaryStream: self opMcDiagramIconContents base64Decoded asByteArray readStream
+	^ self iconAt: #opMcDiagramIcon fromContents: self opMcDiagramIconContents
 ]
 
-{ #category : 'icons' }
+{ #category : 'private - contents' }
 OPMcIcons class >> opMcDiagramIconContents [
 
 	^ 'iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAAAZElEQVR4XmMY9OA/pZr/k2vIf3JccgCIM4H4EZomGP0EiNOBeD8uA5jQnI0LM+NzBRMe5xLUjM3ZhMQxwD8khVeA+BwQX0LS+I+YwGSEYmRbYWIkxT8hMbwG8KGJ8VOaKgcxAAB3TSmQepiP1wAAAABJRU5ErkJggg=='
 ]
 
-{ #category : 'icons' }
+{ #category : 'accessing - icons' }
 OPMcIcons class >> opMcStateIcon [
 	"Answers the icon for a Markov chain state."
 
-	^ Form fromBinaryStream: self opMcStateIconContents base64Decoded asByteArray readStream
+	^ self iconAt: #opMcStateIcon fromContents: self opMcStateIconContents
 ]
 
-{ #category : 'icons' }
+{ #category : 'private - contents' }
 OPMcIcons class >> opMcStateIconContents [
 	"Answers base64 encoded PNG data for a Markov chain state."
 
@@ -40,14 +41,14 @@ YpX02SEFy6SlCY1pgBDy80purE/32WebTxJqdBgiusglM9QY0SOjjMiRG0PzlSYE+YdBDk0z
 yrsc06pzfgKTTTJXZ7zJ7gAAAABJRU5ErkJggg=='
 ]
 
-{ #category : 'icons' }
+{ #category : 'accessing - icons' }
 OPMcIcons class >> opMcTransitionIcon [
 	"Answers the icon for a Markov chain transition."
 
-	^ Form fromBinaryStream: self opMcTransitionIconContents base64Decoded asByteArray readStream
+	^ self iconAt: #opMcTransitionIcon fromContents: self opMcTransitionIconContents
 ]
 
-{ #category : 'icons' }
+{ #category : 'private - contents' }
 OPMcIcons class >> opMcTransitionIconContents [
 	"Answers base64 encoded PNG data for a Markov chain transition."
 

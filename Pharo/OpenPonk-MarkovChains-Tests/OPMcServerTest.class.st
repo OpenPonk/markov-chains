@@ -41,7 +41,7 @@ OPMcServerTest >> setUp [
 { #category : 'helpers' }
 OPMcServerTest >> setUpHeadlessDiagramController [
 
-	| transitionSunnyToCloudy transitionCloudyToSunny |
+	| transitionSunnyToCloudy transitionCloudyToSunny mockEditor |
 	markovChain := OPMc named: 'Server Test Chain'.
 	stateSunny := OPMcState named: 'sunny'.
 	stateCloudy := OPMcState named: 'cloudy'.
@@ -62,6 +62,9 @@ OPMcServerTest >> setUpHeadlessDiagramController [
 	diagramController canvasPresenter: (OPHeadlessCanvasPresenter new
 			 canvas: RSCanvas new;
 			 yourself).
+	mockEditor := Mock new.
+	mockEditor stub application willReturn: OPApplication current.
+	diagramController editor: mockEditor.
 	diagramController showAllElements.
 	server instVarNamed: #diagramController put: diagramController
 ]
