@@ -16,6 +16,12 @@ OPMcPluginLifecycleTest class >> pluginClass [
 ]
 
 { #category : 'tests' }
+OPMcPluginLifecycleTest >> testPluginIconHasStandard16x16Extent [
+
+	self assert: self plugin icon extent equals: 16 @ 16
+]
+
+{ #category : 'tests' }
 OPMcPluginLifecycleTest >> testPluginMetadataAndRepositoryName [
 
 	| pluginInstance |
