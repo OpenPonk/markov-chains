@@ -246,7 +246,7 @@ OPMcSimulator >> initializeWindow: aWindow [
 
 	super initializeWindow: aWindow.
 	OPDiagramTheme announcer unsubscribe: self.
-	OPDiagramTheme announcer when: OPThemeChanged send: #refreshTheme to: self.
+	OPDiagramTheme announcer weak when: OPThemeChanged send: #refreshTheme to: self.
 	aWindow
 		initialExtent: 400 @ 400;
 		title: 'Markov Chain Simulator';

@@ -143,6 +143,32 @@ OPMcThemeTest >> testShapesAndTransitionsRenderAndSwitchThemeLiveIncludingSelect
 ]
 
 { #category : 'tests' }
+OPMcThemeTest >> testSimulatorAndPredictedSimulationThemeSubscriptionsOnUnopenedWindowAreWeak [
+
+	| randomSimulator predictedSimulator |
+	randomSimulator := OPMcSimulator new.
+	predictedSimulator := OPMcPredictedSimulation new.
+	[
+		{
+			randomSimulator.
+			predictedSimulator } do: [ :eachSimulator |
+				| unopenedWindow subscriptions subscription |
+				unopenedWindow := eachSimulator asWindow.
+				self assert: unopenedWindow presenter identicalTo: eachSimulator.
+				subscriptions := OPDiagramTheme announcer subscriptions subscriptions select: [ :each | each subscriber == eachSimulator ].
+				self assert: subscriptions size equals: 1.
+				subscription := subscriptions anyOne.
+				self assert: subscription class identicalTo: WeakAnnouncementSubscription.
+				self assert: subscription announcementClass identicalTo: OPThemeChanged.
+				self assert: subscription subscriber identicalTo: eachSimulator.
+				self assert: subscription action class identicalTo: WeakMessageSend.
+				self assert: subscription action receiver identicalTo: eachSimulator.
+				self assert: subscription action selector equals: #refreshTheme ] ] ensure: [
+			OPDiagramTheme announcer unsubscribe: randomSimulator.
+			OPDiagramTheme announcer unsubscribe: predictedSimulator ]
+]
+
+{ #category : 'tests' }
 OPMcThemeTest >> testSimulatorHighlightsUseDiagramThemeAndOpenOnPropagatesApplication [
 
 	| lightTheme darkTheme markovChain stateAlpha stateBeta stateGamma project projectController diagramController editor alphaShape gammaShape simulator customApplication window |
