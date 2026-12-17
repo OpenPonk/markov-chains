@@ -1,0 +1,9 @@
+{
+    "id":  "markov-chains",
+    "title":  "MC Diagram",
+    "file":  "notations/markov-chains.md",
+    "pluginClass":  "OPMcPlugin",
+    "parent":  "notations",
+    "order":  90,
+    "description":  "Markov chains with random and predicted simulation, local web server view, and GraphML export/import."
+}
