@@ -10,6 +10,51 @@ Class {
 }
 
 { #category : 'tests' }
+OPMcViewModelTest >> testRelatedElementsAndVertexDependentElementsPreserveOrderAndDeduplicateSelfLoops [
+
+	| markovChain stateA stateB transitionIn1 transitionIn2 selfLoop transitionOut1 transitionOut2 stateViewModel expectedOrder |
+	markovChain := OPMc named: 'Chain'.
+	stateA := OPMcState named: 'A'.
+	stateB := OPMcState named: 'B'.
+	transitionIn1 := (stateB => stateA)
+		                 name: '0.2';
+		                 yourself.
+	transitionIn2 := (stateB => stateA)
+		                 name: '0.3';
+		                 yourself.
+	selfLoop := (stateA => stateA)
+		            name: '0.1';
+		            yourself.
+	transitionOut1 := (stateA => stateB)
+		                  name: '0.4';
+		                  yourself.
+	transitionOut2 := (stateA => stateB)
+		                  name: '0.5';
+		                  yourself.
+	markovChain addAll: {
+			stateA.
+			stateB.
+			transitionIn1.
+			transitionIn2.
+			selfLoop.
+			transitionOut1.
+			transitionOut2 }.
+
+	expectedOrder := {
+		                 transitionIn1.
+		                 transitionIn2.
+		                 selfLoop.
+		                 transitionOut1.
+		                 transitionOut2 }.
+	self assert: stateA relatedElements isSequenceable description: 'Markov vertex relatedElements must be sequenceable'.
+	self assert: stateA relatedElements asArray equals: expectedOrder.
+
+	stateViewModel := OPMcStateViewModel new model: stateA.
+	self assert: stateViewModel dependentElements isSequenceable description: 'Markov vertex dependentElements must be sequenceable'.
+	self assert: stateViewModel dependentElements asArray equals: expectedOrder
+]
+
+{ #category : 'tests' }
 OPMcViewModelTest >> testSelfLoopTransitionIsNotDuplicatedInChildrenModels [
 
 	| markovChain state selfLoop stateViewModel children |

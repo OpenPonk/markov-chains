@@ -32,5 +32,8 @@ OPMcVertexViewModel >> childrenModels [
 { #category : 'accessing' }
 OPMcVertexViewModel >> dependentElements [
 
-	^ (self model incoming , self model outgoing) asSet
+	^ self model incoming asOrderedCollection
+		  addAll: self model outgoing;
+		  removeDuplicates;
+		  yourself
 ]
