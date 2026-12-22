@@ -195,7 +195,11 @@ OPMcSimulator >> highlightColorForRole: aRoleSymbol [
 { #category : 'accessing' }
 OPMcSimulator >> highlighter [
 
-	^ highlighter ifNil: [ highlighter := OPDiagramHighlighter on: diagramController ]
+	^ highlighter ifNil: [
+			  highlighter := OPDiagramHighlighter
+				                 on: diagramController
+				                 layer: #simulationState
+				                 priority: OPDiagramHighlighter simulationStatePriority ]
 ]
 
 { #category : 'actions' }

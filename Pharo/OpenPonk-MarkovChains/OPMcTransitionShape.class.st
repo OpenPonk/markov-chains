@@ -34,23 +34,14 @@ OPMcTransitionShape >> renderBasicShape [
 ]
 
 { #category : 'rendering' }
-OPMcTransitionShape >> updateRenderFromTheme [
+OPMcTransitionShape >> updateOwnRenderFromTheme [
 
-	self isRendered ifFalse: [ ^ self ].
 	self updateStrokeColorFromTheme.
-	super updateRenderFromTheme.
-	self roassalShape signalUpdate
+	super updateOwnRenderFromTheme
 ]
 
 { #category : 'rendering' }
 OPMcTransitionShape >> updateStrokeColorFromTheme [
 
-	self roassalShape propertyAt: OPRSSelectable ifPresent: [ :selectable |
-			| key |
-			key := selectable copyKey , 'color'.
-			self roassalShape properties at: key ifPresent: [
-					self roassalShape properties at: key put: (OrderedCollection with: self diagramTheme inkColor).
-					self roassalShape color: self diagramTheme selectionColor.
-					^ self ] ].
 	self roassalShape color: self diagramTheme inkColor
 ]

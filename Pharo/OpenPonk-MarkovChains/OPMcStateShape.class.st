@@ -64,14 +64,16 @@ OPMcStateShape >> selectableInteraction [
 { #category : 'rendering' }
 OPMcStateShape >> updateBorderColorFromTheme [
 
-	self roassalShape propertyAt: OPRSSelectable ifPresent: [ :selectable |
-			| key |
-			key := selectable copyKey , 'border'.
-			self roassalShape properties at: key ifPresent: [ :savedBorders |
-					savedBorders do: [ :eachBorder | eachBorder color: self diagramTheme inkColor ].
-					self roassalShape borderColor: self diagramTheme selectionColor.
-					^ self ] ].
 	self roassalShape borderColor: self diagramTheme inkColor
+]
+
+{ #category : 'rendering' }
+OPMcStateShape >> updateOwnRenderFromTheme [
+
+	self roassalShape color: self diagramTheme surfaceColor.
+	self updateBorderColorFromTheme.
+	label color: self diagramTheme textColor.
+	super updateOwnRenderFromTheme
 ]
 
 { #category : 'rendering' }
@@ -80,14 +82,4 @@ OPMcStateShape >> updateRenderFromModel [
 	label text: self modelElement name.
 	super updateRenderFromModel.
 	roassalShape signalUpdate
-]
-
-{ #category : 'rendering' }
-OPMcStateShape >> updateRenderFromTheme [
-
-	self isRendered ifFalse: [ ^ self ].
-	self roassalShape color: self diagramTheme surfaceColor.
-	self updateBorderColorFromTheme.
-	label color: self diagramTheme textColor.
-	super updateRenderFromTheme
 ]

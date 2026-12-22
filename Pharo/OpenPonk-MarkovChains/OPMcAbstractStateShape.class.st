@@ -72,9 +72,8 @@ OPMcAbstractStateShape >> showAdornmentsOn: aShape [
 ]
 
 { #category : 'rendering' }
-OPMcAbstractStateShape >> updateRenderFromTheme [
+OPMcAbstractStateShape >> updateOwnRenderFromTheme [
 
 	adornmentBuilder ifNotNil: [ self showAdornmentsOn: self roassalShape ].
-	super updateRenderFromTheme.
-	self roassalShape signalUpdate
+	super updateOwnRenderFromTheme
 ]
