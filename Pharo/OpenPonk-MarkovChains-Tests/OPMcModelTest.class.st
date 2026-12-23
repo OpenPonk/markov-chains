@@ -98,27 +98,10 @@ OPMcModelTest >> testRemoveVertexDetachesAndRemovesTransitions [
 ]
 
 { #category : 'tests' }
-OPMcModelTest >> testStateActivationCounters [
+OPMcModelTest >> testStateIsNormalAndGraphMlType [
 
-	self assert: stateAlpha activations isNil description: 'Initial state activations should be nil before counting'.
 	self assert: stateAlpha isNormal description: 'OPMcState must report as a normal state'.
-
-	stateAlpha counterAdd.
-	self assert: stateAlpha activations equals: 1.
-	stateAlpha counterAdd.
-	self assert: stateAlpha activations equals: 2.
-
-	stateAlpha counterDecrement.
-	self assert: stateAlpha activations equals: 1.
-	stateAlpha counterDecrement.
-	self assert: stateAlpha activations equals: 0.
-	stateAlpha counterDecrement.
-	self assert: stateAlpha activations equals: 0.
-
-	stateAlpha counterAdd.
-	stateAlpha counterAdd.
-	stateAlpha counterReset.
-	self assert: stateAlpha activations equals: 0
+	self assert: stateAlpha graphmlType equals: #regular
 ]
 
 { #category : 'tests' }

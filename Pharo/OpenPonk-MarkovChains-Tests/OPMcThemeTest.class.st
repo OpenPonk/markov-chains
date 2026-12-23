@@ -210,7 +210,6 @@ OPMcThemeTest >> testSimulatorHighlightsUseDiagramThemeAndOpenOnPropagatesApplic
 		OPDiagramTheme use: darkTheme during: [
 				diagramController diagramElement updateRenderFromTheme.
 				simulator input text: '2'.
-				simulator idleInput text: '0'.
 				simulator startAction.
 				self assert: alphaShape borderColor equals: darkTheme warningColor.
 
@@ -224,7 +223,6 @@ OPMcThemeTest >> testSimulatorHighlightsUseDiagramThemeAndOpenOnPropagatesApplic
 		OPDiagramTheme use: darkTheme during: [
 				simulator stopAction.
 				simulator input text: '2'.
-				simulator idleInput text: '0'.
 				simulator startAction.
 				simulator recognizer input: '2' startingAt: stateGamma for: '0'.
 				simulator nextAction.
@@ -233,7 +231,8 @@ OPMcThemeTest >> testSimulatorHighlightsUseDiagramThemeAndOpenOnPropagatesApplic
 		diagramController diagramElement: OPNoShape instance.
 		OPDiagramTheme use: lightTheme during: [ self assert: simulator diagramTheme equals: lightTheme ] ] ensure: [
 			diagramController editor: nil.
-			(window isNotNil and: [ window isOpen ]) ifTrue: [ window close ] ].
+			(window isNotNil and: [ window isOpen ]) ifTrue: [ window close ].
+			OPSimulationRegistry default closeAll ].
 
 	self
 		deny: (OPDiagramTheme announcer subscriptions subscriptions anySatisfy: [ :each | each subscriber == simulator ])

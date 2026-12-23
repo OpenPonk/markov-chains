@@ -56,6 +56,34 @@ OPMcRecognizerTest >> tearDown [
 ]
 
 { #category : 'tests' }
+OPMcRecognizerTest >> testActivationCountsAreTrackedInsideRecognizerWithoutMutatingStates [
+
+	| transitionGammaAlpha |
+	self assert: (recognizer activationsOf: stateAlpha) equals: 0.
+	self assert: (recognizer activationsOf: stateBeta) equals: 0.
+
+	transitionGammaAlpha := OPMcTransition from: stateGamma to: stateAlpha named: '1.0'.
+	markovChain add: transitionGammaAlpha.
+	recognizer predictedInput: #( 'a' 'b' 'c' 'a' ) startingAt: stateAlpha for: '0'.
+	recognizer nextUpToEndPredicted.
+	self assert: (recognizer activationsOf: stateAlpha) equals: 2.
+	self assert: (recognizer activationsOf: stateBeta) equals: 1.
+	self assert: (recognizer activationsOf: stateGamma) equals: 1.
+
+	recognizer backPredicted.
+	self assert: (recognizer activationsOf: stateAlpha) equals: 1.
+	self assert: (recognizer activationsOf: stateGamma) equals: 1.
+
+	recognizer stopPredicted.
+	self assert: (recognizer activationsOf: stateAlpha) equals: 1.
+
+	recognizer resetActivations.
+	self assert: (recognizer activationsOf: stateAlpha) equals: 0.
+	self assert: (recognizer activationsOf: stateBeta) equals: 0.
+	self assert: (recognizer activationsOf: stateGamma) equals: 0
+]
+
+{ #category : 'tests' }
 OPMcRecognizerTest >> testAllStatesAndTransitionLookupHelpers [
 
 	| transitionGammaAlpha |
@@ -125,12 +153,12 @@ OPMcRecognizerTest >> testBackAndResumeNextInRandomSimulation [
 	self assertEmpty: recordedEvents.
 
 	5 timesRepeat: [ recognizer next ].
-	self assert: stateGamma activations equals: 1.
+	self assert: (recognizer activationsOf: stateGamma) equals: 1.
 	self assert: recognizer globalCounter equals: 3.
 	self assert: recordedEvents last place identicalTo: transitionGammaAlpha.
 
 	recognizer back.
-	self assert: stateGamma activations equals: 0.
+	self assert: (recognizer activationsOf: stateGamma) equals: 0.
 	self assert: recognizer globalCounter equals: 2.
 	self assert: recordedEvents last place identicalTo: transitionBetaGamma.
 
@@ -148,7 +176,7 @@ OPMcRecognizerTest >> testBackAndResumeNextInRandomSimulation [
 
 	recognizer resume.
 	recognizer next.
-	self assert: stateBeta activations equals: 2.
+	self assert: (recognizer activationsOf: stateBeta) equals: 2.
 	self assert: recognizer globalCounter equals: 2.
 	self assert: recordedEvents last place identicalTo: stateGamma
 ]
@@ -169,11 +197,11 @@ OPMcRecognizerTest >> testBackPredictedAndConsumedBackNotEmptyBranches [
 
 	recognizer predictedInput: #( 'a' 'b' 'c' ) startingAt: stateAlpha for: '0'.
 	3 timesRepeat: [ recognizer nextPredicted ].
-	self assert: stateBeta activations equals: 1.
+	self assert: (recognizer activationsOf: stateBeta) equals: 1.
 	self assert: recognizer globalCounter equals: 2.
 
 	recognizer backPredicted.
-	self assert: stateBeta activations equals: 0.
+	self assert: (recognizer activationsOf: stateBeta) equals: 0.
 	self assert: recognizer globalCounter equals: 1.
 	self assert: recordedEvents last place identicalTo: stateBeta.
 
@@ -184,7 +212,7 @@ OPMcRecognizerTest >> testBackPredictedAndConsumedBackNotEmptyBranches [
 	self assert: recordedEvents last place identicalTo: stateBeta.
 
 	recognizer nextPredicted.
-	self assert: stateBeta activations equals: 1.
+	self assert: (recognizer activationsOf: stateBeta) equals: 1.
 	self assert: recognizer globalCounter equals: 2.
 
 	recognizer predictedInput: #( 'a' 'b' 'c' ) startingAt: stateAlpha for: '0'.
@@ -193,16 +221,15 @@ OPMcRecognizerTest >> testBackPredictedAndConsumedBackNotEmptyBranches [
 	recognizer nextPredicted.
 	self assert: recordedEvents last place identicalTo: stateBeta.
 
-	stateBeta counterReset.
 	recognizer predictedInput: #( 'a' 'b' 'c' ) startingAt: stateAlpha for: '0'.
 	4 timesRepeat: [ recognizer nextPredicted ].
-	self assert: stateBeta activations equals: 1.
+	self assert: (recognizer activationsOf: stateBeta) equals: 1.
 	recognizer backPredicted.
 	recognizer backPredicted.
-	self assert: stateBeta activations equals: 0.
+	self assert: (recognizer activationsOf: stateBeta) equals: 0.
 	recordedEvents removeAll.
 	recognizer nextPredicted.
-	self assert: stateBeta activations equals: 1.
+	self assert: (recognizer activationsOf: stateBeta) equals: 1.
 	self assert: recognizer globalCounter equals: 2.
 	self assert: recordedEvents last place identicalTo: transitionBetaGamma.
 
@@ -246,18 +273,18 @@ OPMcRecognizerTest >> testConsumedBackNotEmptyAdvancesToTransitionAndCompletes [
 
 	recognizer predictedInput: #( 'a' 'b' 'c' ) startingAt: stateAlpha for: '0'.
 	3 timesRepeat: [ recognizer nextPredicted ].
-	self assert: stateBeta activations equals: 1.
+	self assert: (recognizer activationsOf: stateBeta) equals: 1.
 	self assert: recognizer globalCounter equals: 2.
 
 	2 timesRepeat: [ recognizer backPredicted ].
-	self assert: stateBeta activations equals: 0.
+	self assert: (recognizer activationsOf: stateBeta) equals: 0.
 	self assert: recognizer globalCounter equals: 1.
 
 	recognizer nextPredicted.
 	self assert: recordedEvents last place identicalTo: stateBeta.
 
 	recognizer nextPredicted.
-	self assert: stateBeta activations equals: 1.
+	self assert: (recognizer activationsOf: stateBeta) equals: 1.
 	self assert: recognizer globalCounter equals: 2.
 	self assert: recordedEvents last place identicalTo: transitionBetaGamma.
 
@@ -265,8 +292,8 @@ OPMcRecognizerTest >> testConsumedBackNotEmptyAdvancesToTransitionAndCompletes [
 	self assert: recordedEvents last place identicalTo: stateGamma.
 
 	recognizer nextPredicted.
-	self assert: stateBeta activations equals: 1.
-	self assert: stateGamma activations equals: 1.
+	self assert: (recognizer activationsOf: stateBeta) equals: 1.
+	self assert: (recognizer activationsOf: stateGamma) equals: 1.
 	self assert: recognizer globalCounter equals: 3.
 	self assert: recordedEvents last class identicalTo: OPMcRecognizerSuccess.
 	self assert: recordedEvents last place identicalTo: stateGamma
@@ -376,7 +403,7 @@ OPMcRecognizerTest >> testNextCompletesWhenConsumedBackNotEmptyReachesStepLimit 
 	recordedEvents removeAll.
 
 	recognizer next.
-	self assert: stateBeta activations equals: 2.
+	self assert: (recognizer activationsOf: stateBeta) equals: 2.
 	self assert: recordedEvents last class identicalTo: OPMcRecognizerSuccess.
 	self assert: recordedEvents last place identicalTo: stateBeta
 ]
@@ -431,7 +458,7 @@ OPMcRecognizerTest >> testNextRandomSimulationSuccessAndPauseResume [
 	self assert: recordedEvents last place identicalTo: stateBeta.
 
 	recognizer next.
-	self assert: stateBeta activations equals: 1.
+	self assert: (recognizer activationsOf: stateBeta) equals: 1.
 	self assert: recognizer globalCounter equals: 2.
 	self assert: recordedEvents last place identicalTo: transitionBetaGamma.
 
@@ -439,13 +466,10 @@ OPMcRecognizerTest >> testNextRandomSimulationSuccessAndPauseResume [
 	self assert: recordedEvents last place identicalTo: stateGamma.
 
 	recognizer next.
-	self assert: stateGamma activations equals: 1.
+	self assert: (recognizer activationsOf: stateGamma) equals: 1.
 	self assert: recordedEvents last class identicalTo: OPMcRecognizerSuccess.
 	self assert: recordedEvents last place identicalTo: stateGamma.
 
-	stateAlpha counterReset.
-	stateBeta counterReset.
-	stateGamma counterReset.
 	recordedEvents removeAll.
 	recognizer input: '2' startingAt: stateAlpha for: '0'.
 	recognizer nextUpToEnd.
@@ -478,9 +502,9 @@ OPMcRecognizerTest >> testPredictedSimulationSuccessAndCompletion [
 	recordedEvents removeAll.
 
 	5 timesRepeat: [ recognizer nextPredicted ].
-	self assert: stateAlpha activations equals: 1.
-	self assert: stateBeta activations equals: 1.
-	self assert: stateGamma activations equals: 1.
+	self assert: (recognizer activationsOf: stateAlpha) equals: 1.
+	self assert: (recognizer activationsOf: stateBeta) equals: 1.
+	self assert: (recognizer activationsOf: stateGamma) equals: 1.
 	self assert: recognizer globalCounter equals: 3.
 	self assert: recordedEvents last class identicalTo: OPMcRecognizerSuccess.
 	self assert: recordedEvents last place identicalTo: stateGamma.
@@ -493,9 +517,6 @@ OPMcRecognizerTest >> testPredictedSimulationSuccessAndCompletion [
 	recognizer inputFinished.
 	self assert: recordedEvents last class identicalTo: OPMcRecognizerSuccess.
 
-	stateAlpha counterReset.
-	stateBeta counterReset.
-	stateGamma counterReset.
 	recordedEvents removeAll.
 	recognizer predictedInput: #( 'a' 'b' 'c' ) startingAt: stateAlpha for: '0'.
 	recognizer nextUpToEndPredicted.

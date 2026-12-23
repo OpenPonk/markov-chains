@@ -76,7 +76,7 @@ OPMcModelMenuTest >> testModelMenuContainsMcCommanderActivationsWhenMcEditorFocu
 { #category : 'tests' }
 OPMcModelMenuTest >> testSimulatorPredictedAndServerCommandsExecuteDelegation [
 
-	| mockDiagramController mockEditor toolContext openedSimulatorController openedPredictedController launchedEditor mockSimulator mockPredicted mockServer simulatorCommand predictedCommand serverCommand |
+	| mockDiagramController mockEditor toolContext openedSimulatorController openedPredictedController launchedEditor mockServer simulatorCommand predictedCommand serverCommand |
 	mockDiagramController := Mock new.
 	mockEditor := Mock new.
 	mockEditor stub diagramController willReturn: mockDiagramController.
@@ -84,12 +84,8 @@ OPMcModelMenuTest >> testSimulatorPredictedAndServerCommandsExecuteDelegation [
 	openedSimulatorController := nil.
 	openedPredictedController := nil.
 	launchedEditor := nil.
-	mockSimulator := Mock new.
-	(mockSimulator stub openOn: Any) will: [ :aController | openedSimulatorController := aController ].
-	OPMcSimulator stub new willReturn: mockSimulator.
-	mockPredicted := Mock new.
-	(mockPredicted stub openOn: Any) will: [ :aController | openedPredictedController := aController ].
-	OPMcPredictedSimulation stub new willReturn: mockPredicted.
+	(OPMcSimulator stub openOn: Any) will: [ :aController | openedSimulatorController := aController ].
+	(OPMcPredictedSimulation stub openOn: Any) will: [ :aController | openedPredictedController := aController ].
 	mockServer := Mock new.
 	(mockServer stub launch: Any) will: [ :anEditor | launchedEditor := anEditor ].
 	OPMcServer stub new willReturn: mockServer.

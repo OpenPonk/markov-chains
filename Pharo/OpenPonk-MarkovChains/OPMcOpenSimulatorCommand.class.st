@@ -33,5 +33,6 @@ OPMcOpenSimulatorCommand >> defaultMenuItemName [
 { #category : 'execution' }
 OPMcOpenSimulatorCommand >> execute [
 	"Opens the Markov Chains simulator on the active diagram controller."
-	OPMcSimulator new openOn: self diagramController
+
+	OPMcSimulator openOn: self diagramController
 ]

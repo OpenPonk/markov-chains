@@ -49,16 +49,18 @@ OPMcPredictedSimulationTest >> setUp [
 			 yourself).
 	diagramController showAllElements.
 	simulator := OPMcPredictedSimulation new.
-	simulator instVarNamed: #diagramController put: diagramController.
+	simulator diagramController: diagramController.
 	window := simulator asWindow
 ]
 
 { #category : 'running' }
 OPMcPredictedSimulationTest >> tearDown [
 
+	OPSimulationRegistry default closeAll.
 	window ifNotNil: [
 			window isOpen ifTrue: [ window close ].
 			window := nil ].
+	simulator ifNotNil: [ simulator closed ].
 	simulator := nil.
 	diagramController := nil.
 	projectController := nil.
@@ -83,6 +85,57 @@ OPMcPredictedSimulationTest >> testInitializeCreatesSingleRecognizer [
 
 	self assert: createdCount equals: 1.
 	self assert: createdInstance recognizer class identicalTo: OPMcRecognizer
+]
+
+{ #category : 'tests' }
+OPMcPredictedSimulationTest >> testPlayPauseStopAndStaleStateForPredictedSimulation [
+
+	| waitingSemaphore completedSemaphore modelViewModel |
+	simulator uiDispatcher: [ :aBlock | aBlock value ].
+	simulator input text: 'a,b,c'.
+
+	simulator startButton click.
+	self deny: simulator separatorInput isEnabled description: 'Start must disable separatorInput'.
+	self deny: simulator resetButton isEnabled description: 'Start must disable resetButton'.
+	self assert: simulator runButton label equals: 'Play'.
+
+	waitingSemaphore := Semaphore new.
+	simulator playbackRunner stepCycleWaiter: [ :elapsedMs :delayMs :waitSemaphore |
+			waitingSemaphore signal.
+			waitSemaphore waitTimeoutMilliseconds: 5000 ].
+	simulator runButton click.
+	self deny: (waitingSemaphore waitTimeoutSeconds: 2) description: 'Play must start background predicted stepping'.
+	self assert: simulator runButton label equals: 'Pause'.
+	self deny: simulator separatorInput isEnabled description: 'Play must keep separatorInput disabled'.
+
+	simulator runButton click.
+	self deny: simulator playbackRunner isRunning description: 'Pause must stop predicted playback immediately'.
+	self assert: simulator runButton label equals: 'Play'.
+
+	completedSemaphore := Semaphore new.
+	simulator playbackRunner
+		stepCycleWaiter: [ :elapsedMs :delayMs :waitSemaphore |  ];
+		onStopped: [ :delayMs :maxSteps |
+				simulator handlePlaybackStopped.
+				completedSemaphore signal ].
+	simulator runButton click.
+	self deny: (completedSemaphore waitTimeoutSeconds: 2) description: 'Resuming Play must finish predicted run'.
+	self assert: (simulator recognizer activationsOf: stateGamma) equals: 1.
+
+	modelViewModel := projectController viewModelRegistry viewModelFor: markovChain.
+	projectController undoManager execute: (OPPropertyChangeCommand
+			 viewModel: modelViewModel
+			 selector: #name:
+			 oldValue: 'Predicted Simulator Test Chain'
+			 newValue: 'Updated Predicted Chain').
+	self assert: simulator isStale description: 'Root model edit must mark started predicted simulation stale'.
+	self assert: window title equals: 'Predicted Markov Chain Simulation — Updated Predicted Chain'.
+	self assert: simulator resetButton isEnabled description: 'Reset must be enabled when stale'.
+
+	simulator stopButton click.
+	self assert: simulator separatorInput isEnabled description: 'Stop must re-enable separatorInput'.
+	self deny: simulator isStale description: 'Stop must clear stale state'.
+	self deny: simulator runButton isEnabled description: 'Stop must disable Play button'
 ]
 
 { #category : 'tests' }
@@ -128,7 +181,6 @@ OPMcPredictedSimulationTest >> testSeparatorInputParsingAndAccessors [
 OPMcPredictedSimulationTest >> testSteppingBackToEmptyAndResetAction [
 
 	simulator input text: 'a,b,c'.
-	simulator idleInput text: '0'.
 
 	simulator startButton click.
 	self deny: simulator backButton isEnabled description: 'Back button must be disabled right after start'.
@@ -136,50 +188,20 @@ OPMcPredictedSimulationTest >> testSteppingBackToEmptyAndResetAction [
 
 	simulator nextButton click.
 	self assert: simulator backButton isEnabled description: 'Back button must be enabled after nextPredicted'.
-	self assert: stateAlpha activations equals: 1.
+	self assert: (simulator recognizer activationsOf: stateAlpha) equals: 1.
 
 	simulator backButton click.
 	self deny: simulator backButton isEnabled description: 'Back button must disable when consumed stack is empty'.
-	self assert: stateAlpha activations equals: 0.
+	self assert: (simulator recognizer activationsOf: stateAlpha) equals: 0.
 	self assert: simulator nextButton isEnabled description: 'Next button must stay enabled after backPredicted'.
-	self assert: simulator runButton isEnabled description: 'Run button must stay enabled after backPredicted'.
+	self assert: simulator runButton isEnabled description: 'Play button must stay enabled after backPredicted'.
 
+	simulator nextButton click.
 	simulator stopButton click.
 	self assert: simulator resetButton isEnabled description: 'Stop must enable resetButton'.
+	self assert: (simulator recognizer activationsOf: stateAlpha) equals: 1.
 
-	stateAlpha counterAdd.
 	simulator resetButton click.
-	self assert: stateAlpha activations equals: 0
-]
-
-{ #category : 'tests' }
-OPMcPredictedSimulationTest >> testStopActionReEnablesSeparatorInputAndDisablesResumeButton [
-
-	| runInvocations |
-	runInvocations := 0.
-	simulator recognizer stub nextUpToEndPredicted will: [ runInvocations := runInvocations + 1 ].
-	simulator input text: 'a,b,c'.
-	simulator idleInput text: '0'.
-
-	simulator startButton click.
-	self deny: simulator separatorInput isEnabled description: 'Start must disable separatorInput'.
-	self deny: simulator idleInput isEnabled description: 'Start must disable idleInput'.
-	self deny: simulator resetButton isEnabled description: 'Start must disable resetButton'.
-
-	simulator runButton click.
-	self assert: runInvocations equals: 1.
-	simulator pauseButton click.
-	self assert: simulator resumeButton isEnabled description: 'Pause must enable resumeButton'.
-
-	simulator resumeButton click.
-	self assert: runInvocations equals: 2.
-	self assert: simulator pauseButton isEnabled description: 'Resume must re-enable pauseButton'.
-	self deny: simulator separatorInput isEnabled description: 'Resume must keep separatorInput disabled'.
-
-	simulator pauseButton click.
-	simulator stopButton click.
-	self assert: simulator separatorInput isEnabled description: 'Stop must re-enable separatorInput'.
-	self assert: simulator idleInput isEnabled description: 'Stop must re-enable idleInput'.
-	self deny: simulator resumeButton isEnabled description: 'Stop must disable resumeButton'.
-	self deny: simulator pauseButton isEnabled description: 'Stop must disable pauseButton'
+	self assert: (simulator recognizer activationsOf: stateAlpha) equals: 0.
+	self assert: simulator letterPanel data equals: ''
 ]

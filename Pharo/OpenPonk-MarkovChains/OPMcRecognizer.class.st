@@ -12,12 +12,19 @@ Class {
 		'canContinue',
 		'idle',
 		'globalCounter',
-		'consumedBack'
+		'consumedBack',
+		'activationCounts'
 	],
 	#category : 'OpenPonk-MarkovChains-Simulations',
 	#package : 'OpenPonk-MarkovChains',
 	#tag : 'Simulations'
 }
+
+{ #category : 'accessing' }
+OPMcRecognizer >> activationsOf: aState [
+
+	^ activationCounts at: aState ifAbsent: [ 0 ]
+]
 
 { #category : 'accessing' }
 OPMcRecognizer >> allStates [
@@ -38,7 +45,7 @@ OPMcRecognizer >> back [
 	consumed ifEmpty: [ ^ self ].
 	canContinue := true.
 	consumed top isState ifTrue: [
-			consumed top counterDecrement.
+			self decrementActivationsOf: consumed top.
 			self decrementGC ].
 	consumedBack push: consumed pop.
 	consumed ifEmpty: [
@@ -48,15 +55,15 @@ OPMcRecognizer >> back [
 ]
 
 { #category : 'accessing' }
-OPMcRecognizer >> backPredicted [	
+OPMcRecognizer >> backPredicted [
+
 	consumed ifEmpty: [ ^ self ].
 	canContinue := true.
-	consumed top isState 
-		ifTrue: [ consumed top counterDecrement.
-					self decrementGCInclZero  ].
+	consumed top isState ifTrue: [
+			self decrementActivationsOf: consumed top.
+			self decrementGCInclZero ].
 	consumedBack push: consumed pop.
-	self goTo: consumedBack top.
-	consumed ifEmpty: [ ^ self ].
+	self goTo: consumedBack top
 ]
 
 { #category : 'API' }
@@ -83,6 +90,12 @@ OPMcRecognizer >> beSuccess [
 		
 ]
 
+{ #category : 'testing' }
+OPMcRecognizer >> canContinue [
+
+	^ canContinue
+]
+
 { #category : 'private' }
 OPMcRecognizer >> completeWithTargetCount: aTargetCount [
 
@@ -99,32 +112,27 @@ OPMcRecognizer >> consumed [
 
 { #category : 'accessing' }
 OPMcRecognizer >> consumedBackEmpty [
+
 	| transition |
-		
-	current isTransition ifTrue: [ 
-		consumed push: current.
-		^ self goTo: current target ].
-	
-	((current name = (input at: input size asInteger) asString) & (globalCounter = input size)) 		
-		ifTrue: [ ^ self beCompletePredicted  ].
-	
+	current isTransition ifTrue: [
+			consumed push: current.
+			^ self goTo: current target ].
+
+	(current name = (input at: input size asInteger) asString and: [ globalCounter = input size ]) ifTrue: [
+		^ self beCompletePredicted ].
+
 	path push: current.
 	consumed push: current.
-	current counterAdd.
+	self incrementActivationsOf: current.
 	self incrementGCInclZero.
-	
-	((current name = (input at: input size asInteger) asString) & (globalCounter = input size)) 		
-		ifTrue: [ ^ self beCompletePredicted  ].
-	
-	current outgoing do: [ :each | 
-		(each target name = (input at: globalCounter + 1) asString) ifTrue: [
-			 transition := each ] ].
-	
-	(transition isNil & (globalCounter ~= input size)) ifTrue: [ 
+
+	(current name = (input at: input size asInteger) asString and: [ globalCounter = input size ]) ifTrue: [
 		^ self beCompletePredicted ].
-	(transition isNil & (globalCounter = input size)) ifTrue: [ 
-		^ self beCompletePredicted ].
-	self goTo: transition.
+
+	current outgoing do: [ :each | each target name = (input at: globalCounter + 1) asString ifTrue: [ transition := each ] ].
+
+	transition ifNil: [ ^ self beCompletePredicted ].
+	self goTo: transition
 ]
 
 { #category : 'accessing' }
@@ -137,7 +145,7 @@ OPMcRecognizer >> consumedBackNotEmpty [
 				consumed top isState
 					ifTrue: [
 							self incrementGCInclZero.
-							consumed top counterAdd.
+							self incrementActivationsOf: consumed top.
 							(current name = (input at: input size asInteger) asString and: [ globalCounter = input size ]) ifTrue: [
 								^ self beCompletePredicted ].
 							globalCounter < input size ifTrue: [
@@ -148,8 +156,18 @@ OPMcRecognizer >> consumedBackNotEmpty [
 		ifFalse: [
 				consumed top isState ifTrue: [
 						self incrementGCInclZero.
-						consumed top counterAdd ].
+						self incrementActivationsOf: consumed top ].
 				^ self goTo: consumedBack top ]
+]
+
+{ #category : 'private' }
+OPMcRecognizer >> decrementActivationsOf: aState [
+
+	| currentCount |
+	currentCount := self activationsOf: aState.
+	activationCounts at: aState put: (currentCount < 2
+			 ifTrue: [ 0 ]
+			 ifFalse: [ currentCount - 1 ])
 ]
 
 { #category : 'actions' }
@@ -184,6 +202,12 @@ OPMcRecognizer >> goTo: aPlace [
 	self announce: (OPMcRecognizerEnter place: current)
 ]
 
+{ #category : 'private' }
+OPMcRecognizer >> incrementActivationsOf: aState [
+
+	activationCounts at: aState put: (self activationsOf: aState) + 1
+]
+
 { #category : 'actions' }
 OPMcRecognizer >> incrementGC [
 
@@ -209,6 +233,7 @@ OPMcRecognizer >> initialize [
 	path := Stack new.
 	consumed := Stack new.
 	consumedBack := Stack new.
+	activationCounts := IdentityDictionary new.
 	canContinue := false
 ]
 
@@ -281,10 +306,10 @@ OPMcRecognizer >> next [
 						consumed push: consumedBack pop.
 						^ self goTo: current target ].
 				((current isState and: [ current outgoing isNil ]) or: [ globalCounter = input asNumber ]) ifTrue: [
-						current counterAdd.
+						self incrementActivationsOf: current.
 						^ self beComplete ].
 				(current isState and: [ consumed size > 1 ]) ifTrue: [
-						current counterAdd.
+						self incrementActivationsOf: current.
 						self incrementGC ].
 				consumed push: consumedBack pop.
 				consumedBack isNotEmpty ifTrue: [ ^ self goTo: consumedBack top ].
@@ -295,11 +320,11 @@ OPMcRecognizer >> next [
 				current isTransition ifTrue: [ ^ self goTo: current target ].
 				((current isState and: [ current outgoing isNil ]) or: [ globalCounter = input asNumber ]) ifTrue: [
 						path push: current.
-						current counterAdd.
+						self incrementActivationsOf: current.
 						^ self beComplete ].
 				(current isState and: [ consumed size > 1 ]) ifTrue: [
 						path push: current.
-						current counterAdd.
+						self incrementActivationsOf: current.
 						self incrementGC ] ].
 
 	probability := (0 to: 100) atRandom.
@@ -353,6 +378,12 @@ OPMcRecognizer >> reset [
 	self resetWithInitialCounter: 1
 ]
 
+{ #category : 'actions' }
+OPMcRecognizer >> resetActivations [
+
+	activationCounts removeAll
+]
+
 { #category : 'initialization' }
 OPMcRecognizer >> resetPredicted [
 
@@ -365,6 +396,7 @@ OPMcRecognizer >> resetWithInitialCounter: anInteger [
 	path := Stack new.
 	consumed := Stack new.
 	consumedBack := Stack new.
+	self resetActivations.
 	canContinue := true.
 	globalCounter := anInteger
 ]
@@ -379,10 +411,7 @@ OPMcRecognizer >> resume [
 { #category : 'private' }
 OPMcRecognizer >> runUntilStoppedUsing: aStepBlock [
 
-	[ canContinue ] whileTrue: [
-			aStepBlock value.
-			idle asNumber second asDelay wait.
-			self currentWorld doOneCycle ]
+	[ canContinue ] whileTrue: [ aStepBlock value ]
 ]
 
 { #category : 'actions' }

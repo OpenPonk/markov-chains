@@ -33,5 +33,6 @@ OPMcOpenPredictedSimulationCommand >> defaultMenuItemName [
 { #category : 'execution' }
 OPMcOpenPredictedSimulationCommand >> execute [
 	"Opens the Markov Chains predicted simulation on the active diagram controller."
-	OPMcPredictedSimulation new openOn: self diagramController
+
+	OPMcPredictedSimulation openOn: self diagramController
 ]

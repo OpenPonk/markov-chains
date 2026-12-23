@@ -457,10 +457,10 @@ OPMcServer >> launchSimPred: fields via: request [
 	((fields at: #states) value isNotEmpty and: [ idleSeconds isNotNil and: [ (fields at: #separator) value isNotEmpty ] ]) ifFalse: [
 		^ ZnResponse badRequest: request ].
 	simulator input text: (fields at: #states).
-	simulator idleInput text: (fields at: #idle) trimBoth.
+	simulator delayInMilliseconds: (idleSeconds * 1000) rounded.
 	simulator separatorInput text: (fields at: #separator).
 	simulator startAction.
-	simulator runAction.
+	simulator runSynchronously.
 	simulator recognizer globalCounter < simulator recognizer inputs size
 		ifTrue: [
 				self getModelAsSVG.
@@ -477,9 +477,9 @@ OPMcServer >> launchSimRnd: fields via: request [
 	idleSeconds := self positiveNumberFrom: (fields at: #idle) value.
 	(numberOfSteps isNotNil and: [ idleSeconds isNotNil ]) ifFalse: [ ^ ZnResponse badRequest: request ].
 	simulator input text: (fields at: #nos) trimBoth.
-	simulator idleInput text: (fields at: #idle) trimBoth.
+	simulator delayInMilliseconds: (idleSeconds * 1000) rounded.
 	simulator startAction.
-	simulator runAction.
+	simulator runSynchronously.
 	currentHTML := self mustacheHtmlSimRndResults.
 	^ ZnResponse redirect: #mc
 ]
@@ -501,10 +501,10 @@ OPMcServer >> loadSimType: field via: request [
 	(field isNotNil and: [ field contentType matches: ZnMimeType applicationFormUrlEncoded ]) ifFalse: [
 		^ ZnResponse badRequest: request ].
 	(field fields at: #simType) value = #rndSim ifTrue: [
-			simulator := OPMcSimulator new openOn: diagramController.
+			simulator := OPMcSimulator openOn: diagramController.
 			currentHTML := self mustacheHtmlSimRnd ].
 	(field fields at: #simType) value = #predSim ifTrue: [
-			simulator := OPMcPredictedSimulation new openOn: diagramController.
+			simulator := OPMcPredictedSimulation openOn: diagramController.
 			currentHTML := self mustacheHtmlSimPred ].
 	^ ZnResponse redirect: #mc
 ]
@@ -518,35 +518,21 @@ OPMcServer >> mustacheHtmlSimPred [
 
 { #category : 'accessing' }
 OPMcServer >> mustacheHtmlSimPredResults [
-   ^ (MustacheTemplate on: self htmlSimPredResults)
-		value:
-			{(#states 
-				-> 
-					(simulator recognizer allStates sort: [ :a :b | a name < b name ]; collect: 
-						[ :each | 
-							Dictionary
-								with: #name -> each name 
-								with: #activation -> each activations ])).
-			 (#image -> modelPNG contents)} asDictionary
+
+	^ (MustacheTemplate on: self htmlSimPredResults) value: {
+			  (#states -> self serializedStateActivations).
+			  (#image -> modelPNG contents) } asDictionary
 ]
 
 { #category : 'accessing' }
 OPMcServer >> mustacheHtmlSimPredResultsFailure [
-   ^ (MustacheTemplate on: self htmlSimPredResultsFailure)
-		value:
-			{(#states 
-				-> 
-					(simulator recognizer allStates sort: [ :a :b | a name < b name ]; collect: 
-						[ :each | 
-							Dictionary
-								with: #name -> each name 
-								with: #activation -> each activations ])).
-			 (#image -> modelPNG contents).
-			 (#state -> (simulator recognizer inputs at: 
-					(simulator recognizer globalCounter + 1))).
-			 (#stateFrom -> (simulator recognizer inputs at: 
-					(simulator recognizer globalCounter))).
-			 (#position -> (simulator recognizer globalCounter + 1)) } asDictionary
+
+	^ (MustacheTemplate on: self htmlSimPredResultsFailure) value: {
+			  (#states -> self serializedStateActivations).
+			  (#image -> modelPNG contents).
+			  (#state -> (simulator recognizer inputs at: simulator recognizer globalCounter + 1)).
+			  (#stateFrom -> (simulator recognizer inputs at: simulator recognizer globalCounter)).
+			  (#position -> (simulator recognizer globalCounter + 1)) } asDictionary
 ]
 
 { #category : 'accessing' }
@@ -558,17 +544,10 @@ OPMcServer >> mustacheHtmlSimRnd [
 
 { #category : 'accessing' }
 OPMcServer >> mustacheHtmlSimRndResults [
-	simulator recognizer allStates sort: [ :a :b | a name < b name ].
-   ^ (MustacheTemplate on: self htmlSimRndResults)
-		value:
-			{(#states 
-				-> 
-					(simulator recognizer allStates sort: [ :a :b | a name < b name ]; collect: 
-						[ :each | 
-							Dictionary
-								with: #name -> each name 
-								with: #activation -> each activations ])).
-			 (#image -> modelPNG contents)} asDictionary
+
+	^ (MustacheTemplate on: self htmlSimRndResults) value: {
+			  (#states -> self serializedStateActivations).
+			  (#image -> modelPNG contents) } asDictionary
 ]
 
 { #category : 'accessing' }
@@ -611,6 +590,13 @@ OPMcServer >> positiveNumberFrom: aString [
 	floatValue := parsed asFloat.
 	(floatValue isNaN or: [ floatValue isInfinite or: [ floatValue <= 0.0 ] ]) ifTrue: [ ^ nil ].
 	^ floatValue
+]
+
+{ #category : 'private' }
+OPMcServer >> serializedStateActivations [
+
+	^ (simulator recognizer allStates sorted: [ :a :b | a name < b name ]) collect: [ :each |
+		  Dictionary with: #name -> each name with: #activation -> (simulator recognizer activationsOf: each) ]
 ]
 
 { #category : 'accessing' }

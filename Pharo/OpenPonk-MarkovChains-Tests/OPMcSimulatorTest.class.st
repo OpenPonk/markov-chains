@@ -49,16 +49,18 @@ OPMcSimulatorTest >> setUp [
 			 yourself).
 	diagramController showAllElements.
 	simulator := OPMcSimulator new.
-	simulator instVarNamed: #diagramController put: diagramController.
+	simulator diagramController: diagramController.
 	window := simulator asWindow
 ]
 
 { #category : 'running' }
 OPMcSimulatorTest >> tearDown [
 
+	OPSimulationRegistry default closeAll.
 	window ifNotNil: [
 			window isOpen ifTrue: [ window close ].
 			window := nil ].
+	simulator ifNotNil: [ simulator closed ].
 	simulator := nil.
 	diagramController := nil.
 	projectController := nil.
@@ -71,50 +73,235 @@ OPMcSimulatorTest >> tearDown [
 ]
 
 { #category : 'tests' }
-OPMcSimulatorTest >> testPauseResumeAndStopButtonStateTransitions [
+OPMcSimulatorTest >> testIdleGuardsDelaySelectionReopenAndResetWhileStarted [
 
-	| runInvocations |
-	runInvocations := 0.
-	simulator recognizer stub nextUpToEnd will: [ runInvocations := runInvocations + 1 ].
-	simulator input text: '3'.
-	simulator idleInput text: '0'.
+	| unattachedSimulator openedSimulator stateTable |
+	"Idle action guards and queued stepForward ticks must remain harmless no-ops"
+	simulator backAction.
+	simulator nextAction.
+	simulator runAction.
+	simulator runSynchronously.
+	simulator stepForward.
+	self deny: simulator stopButton isEnabled description: 'Idle simulator must remain stopped'.
 
-	simulator startButton click.
-	simulator runButton click.
-	self assert: runInvocations equals: 1.
-	self assert: simulator pauseButton isEnabled description: 'Run must enable pauseButton'.
+	simulator delayInMilliseconds: 250.
+	self assert: simulator playbackRunner delay equals: 250.
+	self assert: simulator delayDropList selectedItem value equals: 250.
+	simulator delayInMilliseconds: 75.
+	self assert: simulator playbackRunner delay equals: 75.
 
-	simulator pauseButton click.
-	self deny: simulator pauseButton isEnabled description: 'Pause must disable pauseButton'.
-	self assert: simulator resumeButton isEnabled description: 'Pause must enable resumeButton'.
-	self assert: simulator backButton isEnabled description: 'Pause must enable backButton'.
-	self assert: simulator nextButton isEnabled description: 'Pause must enable nextButton'.
+	unattachedSimulator := OPMcSimulator new.
+	self assert: unattachedSimulator diagramTheme equals: OPDiagramTheme current.
 
-	simulator resumeButton click.
-	self assert: runInvocations equals: 2.
-	self assert: simulator pauseButton isEnabled description: 'Resume must re-enable pauseButton'.
-	self deny: simulator resumeButton isEnabled description: 'Resume must disable resumeButton'.
+	"Reset while started stops cleanly, verifies Enterings column evaluation, and clears table"
+	simulator input text: '2'.
+	simulator startAction.
+	simulator runSynchronously.
+	stateTable := simulator instVarNamed: #stateTable.
+	self assert: (stateTable columns second evaluation value: stateBeta) equals: 1.
+	self assert: (stateTable columns second evaluation value: stateGamma) equals: 1.
+	simulator runAction.
+	simulator resetAction.
+	self deny: simulator stopButton isEnabled description: 'Reset while started must stop simulation cleanly'.
+	self assert: (simulator recognizer activationsOf: stateBeta) equals: 0.
+	self assert: (stateTable columns second evaluation value: stateBeta) equals: 0.
 
-	simulator pauseButton click.
+	openedSimulator := OPMcSimulator newApplication: OPApplication current.
+	openedSimulator diagramController: diagramController.
+	[
+		openedSimulator open.
+		self assert: openedSimulator isOpen description: 'MC simulator must report open after first open'.
+		openedSimulator open.
+		self assert: openedSimulator isOpen description: 'Re-calling open on already open MC simulator must keep it open' ] ensure: [
+		openedSimulator close ]
+]
+
+{ #category : 'tests' }
+OPMcSimulatorTest >> testModelChangesMarkStartedSimulatorStaleAndUpdateWindowTitle [
+
+	| otherChain otherViewModel modelViewModel alphaShape nonModelCommand |
+	otherChain := OPMc named: 'Other Chain'.
+	project addModel: otherChain.
+	otherViewModel := projectController viewModelRegistry viewModelFor: otherChain.
+	modelViewModel := projectController viewModelRegistry viewModelFor: markovChain.
+	alphaShape := diagramController roassalShapeForModel: stateAlpha.
+
+	simulator diagramController: diagramController.
+	window title: simulator simulationWindowTitle.
+
+	projectController undoManager execute: (OPPropertyChangeCommand
+			 viewModel: modelViewModel
+			 selector: #name:
+			 oldValue: 'Simulator Test Chain'
+			 newValue: 'Renamed Chain').
+	self assert: window title equals: 'Markov Chain Simulation — Renamed Chain'.
+	self deny: simulator isStale description: 'Idle simulator must not become stale on model edits'.
+
+	simulator input text: '2'.
+	simulator startAction.
+	simulator nextAction.
+
+	nonModelCommand := Mock new.
+	(nonModelCommand stub affectsRootModel: Any) willReturn: false.
+	nonModelCommand stub execute willReturn: nil.
+	projectController undoManager execute: nonModelCommand.
+	projectController undoManager execute: (OPPropertyChangeCommand
+			 viewModel: otherViewModel
+			 selector: #name:
+			 oldValue: 'Other Chain'
+			 newValue: 'Changed Other').
+	self deny: simulator isStale description: 'Layout and unrelated model edits must not mark MC simulator stale'.
+
+	projectController undoManager execute: (OPPropertyChangeCommand
+			 viewModel: modelViewModel
+			 selector: #name:
+			 oldValue: 'Renamed Chain'
+			 newValue: 'Edited Chain').
+	self assert: simulator isStale description: 'Root model edit while started must mark MC simulator stale'.
+	self assert: window title equals: 'Markov Chain Simulation — Edited Chain'.
+	self assert: alphaShape borderColor equals: simulator diagramTheme inkColor.
+	self deny: simulator nextButton isEnabled description: 'Next must be disabled while stale'.
+	self deny: simulator backButton isEnabled description: 'Back must be disabled while stale'.
+	self deny: simulator runButton isEnabled description: 'Play must be disabled while stale'.
+	self assert: simulator stopButton isEnabled description: 'Stop must stay enabled while stale'.
+	self assert: simulator restartButton isEnabled description: 'Restart must be available while stale'.
+
+	simulator restartButton click.
+	self deny: simulator isStale description: 'Restart must clear stale state'.
+	self assert: alphaShape borderColor equals: simulator diagramTheme warningColor.
+
+	markovChain announce: (OPModelContentReplaced model: markovChain).
+	self assert: simulator isStale description: 'Direct model replacement must mark started MC simulator stale'.
 	simulator stopButton click.
-	self deny: simulator resumeButton isEnabled description: 'Stop after pause must disable resumeButton'.
-	self deny: simulator pauseButton isEnabled description: 'Stop must disable pauseButton'.
-	self assert: simulator startButton isEnabled description: 'Stop must re-enable startButton'
+	self deny: simulator isStale description: 'Stop must clear stale state'.
+	self assert: simulator input isEnabled description: 'Stop must re-enable input field'
+]
+
+{ #category : 'tests' }
+OPMcSimulatorTest >> testOpenOnSharesSingleSlotBetweenRandomAndPredictedAndClosesOnEditorClosed [
+
+	| workbenchAnnouncer matchingEditor otherEditor randomSimulator secondRandom predictedSimulator alphaShape |
+	workbenchAnnouncer := Announcer new.
+	matchingEditor := Mock new.
+	matchingEditor stub application willReturn: OPApplication current.
+	otherEditor := Object new.
+	diagramController
+		editor: matchingEditor;
+		workbenchAnnouncer: workbenchAnnouncer.
+	alphaShape := diagramController roassalShapeForModel: stateAlpha.
+
+	randomSimulator := OPMcSimulator openOn: diagramController.
+	predictedSimulator := nil.
+	[
+		secondRandom := OPMcSimulator openOn: diagramController.
+		self assert: secondRandom identicalTo: randomSimulator.
+		self assert: randomSimulator isOpen description: 'Random simulator must report open'.
+		self assert: randomSimulator window title equals: 'Markov Chain Simulation — Simulator Test Chain'.
+
+		randomSimulator input text: '2'.
+		randomSimulator startAction.
+		self assert: alphaShape borderColor equals: randomSimulator diagramTheme warningColor.
+
+		predictedSimulator := OPMcPredictedSimulation openOn: diagramController.
+		self deny: randomSimulator isOpen description: 'Opening predicted simulation must close existing random simulator'.
+		self assert: predictedSimulator isOpen description: 'Predicted simulation must open in shared slot'.
+		self assert: predictedSimulator window title equals: 'Predicted Markov Chain Simulation — Simulator Test Chain'.
+		self assert: alphaShape borderColor equals: predictedSimulator diagramTheme inkColor.
+
+		workbenchAnnouncer announce: (OPEditorClosed new
+				 editor: otherEditor;
+				 yourself).
+		self assert: predictedSimulator isOpen description: 'Closing an unrelated editor must keep simulator open'.
+
+		workbenchAnnouncer announce: (OPEditorClosed new
+				 editor: matchingEditor;
+				 yourself).
+		self deny: predictedSimulator isOpen description: 'Closing owning editor must close Markov Chain simulator'.
+		self assert: (OPSimulationRegistry default guiFor: diagramController ifAbsent: [ nil ]) identicalTo: nil ] ensure: [
+			randomSimulator close.
+			predictedSimulator ifNotNil: [ predictedSimulator close ].
+			OPSimulationRegistry default closeAll ]
+]
+
+{ #category : 'tests' }
+OPMcSimulatorTest >> testPlayPauseToggleStepDelayAndPreconditionsValidation [
+
+	| waitingSemaphore completedSemaphore abortMessages emptyChain emptyProject emptyProjectController emptyDiagramController |
+	simulator diagramController: diagramController.
+	simulator uiDispatcher: [ :aBlock | aBlock value ].
+
+	self assert: simulator delayDropList selectedItem value equals: 100.
+	simulator delayDropList selectItem: (simulator delayDropList items detect: [ :each | each value = 500 ]).
+	self assert: simulator playbackRunner delay equals: 500.
+
+	abortMessages := OrderedCollection new.
+	(UIManager default stub abort: Any) will: [ :message | abortMessages add: message ].
+	[
+		simulator input text: 'abc'.
+		self deny: simulator canStartSimulation description: 'Non-integer steps must fail preconditions'.
+		simulator input text: '0'.
+		self deny: simulator canStartSimulation description: 'Zero steps must fail preconditions'.
+
+		emptyChain := OPMc named: 'Empty Chain'.
+		emptyProject := OPProject named: 'Empty MC Project'.
+		emptyProject addModel: emptyChain.
+		emptyProjectController := OPProjectController forProject: emptyProject.
+		emptyDiagramController := OPMcController new.
+		emptyProjectController addDiagramController: emptyDiagramController.
+		emptyDiagramController model: emptyChain.
+		simulator diagramController: emptyDiagramController.
+		simulator input text: '2'.
+		self deny: simulator canStartSimulation description: 'Chain with no states must fail preconditions' ] ensure: [
+		UIManager default recoverFromGHMutation ].
+	self assert: abortMessages size equals: 3.
+
+	simulator diagramController: diagramController.
+	simulator input text: '2'.
+	simulator startButton click.
+	self assert: simulator runButton label equals: 'Play'.
+
+	waitingSemaphore := Semaphore new.
+	simulator playbackRunner stepCycleWaiter: [ :elapsedMs :delayMs :waitSemaphore |
+			waitingSemaphore signal.
+			waitSemaphore waitTimeoutMilliseconds: 5000 ].
+	simulator runButton click.
+	self deny: (waitingSemaphore waitTimeoutSeconds: 2) description: 'Play must start background playback'.
+	self assert: simulator runButton label equals: 'Pause'.
+	self deny: simulator nextButton isEnabled description: 'Next must be disabled while playing'.
+	self deny: simulator backButton isEnabled description: 'Back must be disabled while playing'.
+
+	simulator runButton click.
+	self deny: simulator playbackRunner isRunning description: 'Pause must stop playback immediately'.
+	self assert: simulator runButton label equals: 'Play'.
+	self assert: simulator nextButton isEnabled description: 'Pause must re-enable Next'.
+
+	completedSemaphore := Semaphore new.
+	simulator playbackRunner
+		stepCycleWaiter: [ :elapsedMs :delayMs :waitSemaphore |  ];
+		onStopped: [ :delayMs :maxSteps |
+				simulator handlePlaybackStopped.
+				completedSemaphore signal ].
+	simulator runButton click.
+	self deny: (completedSemaphore waitTimeoutSeconds: 2) description: 'Resuming Play must run to completion'.
+	self assert: simulator runButton label equals: 'Play'.
+	self deny: simulator runButton isEnabled description: 'Play must be disabled after completion'.
+	self assert: (simulator recognizer activationsOf: stateBeta) equals: 1.
+	self assert: (simulator recognizer activationsOf: stateGamma) equals: 1
 ]
 
 { #category : 'tests' }
 OPMcSimulatorTest >> testPresenterAccessorsAndInputTogglesStartButton [
 
 	self assert: simulator inputLabel label equals: 'Steps'.
-	self assert: simulator idleLabel label equals: 'Idle [s]:'.
 	self assert: simulator startButton label equals: 'Start'.
 	self assert: simulator stopButton label equals: 'Stop'.
 	self assert: simulator resetButton label equals: 'Reset'.
 	self assert: simulator backButton label equals: 'Back'.
 	self assert: simulator nextButton label equals: 'Next'.
-	self assert: simulator runButton label equals: 'Run'.
-	self assert: simulator pauseButton label equals: 'Pause'.
-	self assert: simulator resumeButton label equals: 'Resume'.
+	self assert: simulator runButton label equals: 'Play'.
+	self assert: simulator restartButton label equals: 'Restart'.
+	self assert: simulator staleLabel label equals: 'Model changed — restart or stop to continue'.
+	self assert: simulator delayDropList selectedItem value equals: 100.
 	self deny: simulator startButton isEnabled description: 'Start button must be disabled while input is empty'.
 
 	simulator input text: '2'.
@@ -128,7 +315,6 @@ OPMcSimulatorTest >> testPresenterAccessorsAndInputTogglesStartButton [
 OPMcSimulatorTest >> testSteppingBackToEmptyDisablesBackButtonAndResetClearsState [
 
 	simulator input text: '3'.
-	simulator idleInput text: '0'.
 
 	simulator startButton click.
 	self deny: simulator backButton isEnabled description: 'Back button must stay disabled right after start'.
@@ -140,14 +326,17 @@ OPMcSimulatorTest >> testSteppingBackToEmptyDisablesBackButtonAndResetClearsStat
 	simulator backButton click.
 	self deny: simulator backButton isEnabled description: 'Back button must disable when consumed stack becomes empty'.
 	self assert: simulator nextButton isEnabled description: 'Next button must remain enabled after stepping back'.
-	self assert: simulator runButton isEnabled description: 'Run button must remain enabled after stepping back'.
+	self assert: simulator runButton isEnabled description: 'Play button must remain enabled after stepping back'.
+
+	3 timesRepeat: [ simulator nextButton click ].
+	self assert: (simulator recognizer activationsOf: stateBeta) equals: 1.
 
 	simulator stopButton click.
 	self assert: simulator resetButton isEnabled description: 'Stop must enable resetButton'.
+	self assert: (simulator recognizer activationsOf: stateBeta) equals: 1.
 
-	stateAlpha counterAdd.
 	simulator resetButton click.
-	self assert: stateAlpha activations equals: 0
+	self assert: (simulator recognizer activationsOf: stateBeta) equals: 0
 ]
 
 { #category : 'tests' }
@@ -209,7 +398,6 @@ OPMcSimulatorTest >> testWatchRecognizerHighlightsFailureRedAndDisablesRunContro
 
 	| gammaShape |
 	simulator input text: '2'.
-	simulator idleInput text: '0'.
 	simulator startButton click.
 	simulator recognizer input: '2' startingAt: stateGamma for: '0'.
 
@@ -218,6 +406,5 @@ OPMcSimulatorTest >> testWatchRecognizerHighlightsFailureRedAndDisablesRunContro
 	self assert: gammaShape borderColor equals: simulator diagramTheme errorColor.
 	self deny: simulator nextButton isEnabled description: 'Failure must disable nextButton'.
 	self assert: simulator backButton isEnabled description: 'Failure must enable backButton'.
-	self deny: simulator pauseButton isEnabled description: 'Failure must disable pauseButton'.
-	self deny: simulator runButton isEnabled description: 'Failure must disable runButton'
+	self deny: simulator runButton isEnabled description: 'Failure must disable Play button'
 ]

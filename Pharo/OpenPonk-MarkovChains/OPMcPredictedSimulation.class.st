@@ -16,35 +16,36 @@ Class {
 }
 
 { #category : 'layout' }
-OPMcPredictedSimulation class >> controlButtonsRowLayout [
+OPMcPredictedSimulation >> buildLayout [
 
-	^ super controlButtonsRowLayout
-		  add: #separatorLabel width: 80;
-		  add: #separatorInput width: 60;
-		  yourself
-]
-
-{ #category : 'layout' }
-OPMcPredictedSimulation class >> defaultLayout [
-
-	^ SpBoxLayout newTopToBottom
-		  add: self inputRowLayout height: self toolbarHeight;
-		  add: self controlButtonsRowLayout height: self toolbarHeight;
-		  add: self navigationRowLayout height: self toolbarHeight;
-		  add: self pauseResumeRowLayout height: self toolbarHeight;
-		  add: (SpScrollableLayout with: (SpBoxLayout newLeftToRight
-						    add: #letterPanel;
-						    yourself))
-		  height: 50;
-		  add: 'List of States' expand: false;
-		  add: self statesTableLayout;
-		  yourself
+	| boxLayout |
+	boxLayout := SpBoxLayout newTopToBottom
+		             spacing: 4;
+		             yourself.
+	isStale ifTrue: [ boxLayout add: self staleBannerLayout height: self class toolbarHeight ].
+	boxLayout
+		add: self inputRowLayout height: self class toolbarHeight;
+		add: self controlButtonsRowLayout height: self class toolbarHeight;
+		add: self navigationRowLayout height: self class toolbarHeight;
+		add: (SpScrollableLayout with: (SpBoxLayout newLeftToRight
+						  add: letterPanel;
+						  yourself))
+		height: 50;
+		add: 'List of States' expand: false;
+		add: self statesTableLayout.
+	^ boxLayout
 ]
 
 { #category : 'private' }
 OPMcPredictedSimulation >> canStartSimulation [
 
 	^ self preconditions
+]
+
+{ #category : 'private' }
+OPMcPredictedSimulation >> clearExtraResetState [
+
+	letterPanel data: ''
 ]
 
 { #category : 'initialization' }
@@ -57,6 +58,15 @@ OPMcPredictedSimulation >> connectPresenters [
 	letterPanel data: ''
 ]
 
+{ #category : 'layout' }
+OPMcPredictedSimulation >> controlButtonsRowLayout [
+
+	^ super controlButtonsRowLayout
+		  add: separatorLabel width: 80;
+		  add: separatorInput width: 60;
+		  yourself
+]
+
 { #category : 'private' }
 OPMcPredictedSimulation >> handleRecognizerFailure: aRecognizer [
 
@@ -66,10 +76,10 @@ OPMcPredictedSimulation >> handleRecognizerFailure: aRecognizer [
 { #category : 'initialization' }
 OPMcPredictedSimulation >> initializePresenters [
 
-	super initializePresenters.
 	separatorLabel := self newLabel.
 	separatorInput := self newTextInput.
-	letterPanel := self instantiate: OPMcTerminalPanelPresenter
+	letterPanel := self instantiate: OPMcTerminalPanelPresenter.
+	super initializePresenters
 ]
 
 { #category : 'actions' }
@@ -127,12 +137,18 @@ OPMcPredictedSimulation >> separatorLabel [
 ]
 
 { #category : 'private' }
+OPMcPredictedSimulation >> simulationTitlePrefix [
+
+	^ 'Predicted Markov Chain Simulation'
+]
+
+{ #category : 'private' }
 OPMcPredictedSimulation >> startRecognizer [
 
 	recognizer
 		predictedInput: self inputData
 		startingAt: (diagramController model states detect: [ :each | each name = self inputData first asString ])
-		for: self idleData.
+		for: '0'.
 	letterPanel data: self inputData
 ]
 

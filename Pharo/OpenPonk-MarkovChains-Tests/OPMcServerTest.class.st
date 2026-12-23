@@ -72,6 +72,7 @@ OPMcServerTest >> setUpHeadlessDiagramController [
 { #category : 'running' }
 OPMcServerTest >> tearDown [
 
+	OPSimulationRegistry default closeAll.
 	workbench ifNotNil: [ :activeWorkbench |
 			activeWorkbench close.
 			workbench := nil ].
@@ -525,14 +526,15 @@ OPMcServerTest >> testMustacheTemplatesEmbedModelImageAndSimulationStates [
 { #category : 'tests' }
 OPMcServerTest >> testPostWorkflowSelectsAndExecutesRandomAndPredictedSimulations [
 
-	| response getResponse predictedSimulation renderedHtml |
+	| response getResponse randomSimulator predictedSimulation renderedHtml |
 	self setUpHeadlessDiagramController.
 	server instVarNamed: #modelPNG put: '<svg id="workflow-svg"/>'.
 
 	response := server handleRequest: (self postFormRequest: { (#simType -> 'rndSim') }).
 	self assert: response statusLine code equals: 302.
 	self assert: response location equals: 'mc'.
-	self assert: (server instVarNamed: #simulator) class identicalTo: OPMcSimulator.
+	randomSimulator := server instVarNamed: #simulator.
+	self assert: randomSimulator class identicalTo: OPMcSimulator.
 
 	getResponse := server handleRequest: (ZnRequest get: '/mc').
 	self assert: getResponse statusLine code equals: 200.
@@ -548,9 +550,9 @@ OPMcServerTest >> testPostWorkflowSelectsAndExecutesRandomAndPredictedSimulation
 				             (#idle -> '0.001') }).
 	self assert: response statusLine code equals: 302.
 	self assert: response location equals: 'mc'.
-	self assert: (server instVarNamed: #simulator) recognizer globalCounter equals: 4.
-	self assert: stateSunny activations equals: 2.
-	self assert: stateCloudy activations equals: 2.
+	self assert: randomSimulator recognizer globalCounter equals: 4.
+	self assert: (randomSimulator recognizer activationsOf: stateSunny) equals: 2.
+	self assert: (randomSimulator recognizer activationsOf: stateCloudy) equals: 2.
 	renderedHtml := (server handleRequest: (ZnRequest get: '/mc')) contents.
 	self
 		assert: (renderedHtml includesSubstring: 'Simulation Results')
@@ -573,6 +575,7 @@ OPMcServerTest >> testPostWorkflowSelectsAndExecutesRandomAndPredictedSimulation
 	self assert: response location equals: 'mc'.
 	predictedSimulation := server instVarNamed: #simulator.
 	self assert: predictedSimulation class identicalTo: OPMcPredictedSimulation.
+	self deny: randomSimulator isOpen description: 'Switching server simulation mode must close prior random simulator window'.
 
 	getResponse := server handleRequest: (ZnRequest get: '/mc').
 	self assert: getResponse statusLine code equals: 200.
@@ -590,8 +593,8 @@ OPMcServerTest >> testPostWorkflowSelectsAndExecutesRandomAndPredictedSimulation
 	self assert: response statusLine code equals: 302.
 	self assert: response location equals: 'mc'.
 	self assert: predictedSimulation recognizer globalCounter equals: 4.
-	self assert: stateSunny activations equals: 2.
-	self assert: stateCloudy activations equals: 2.
+	self assert: (predictedSimulation recognizer activationsOf: stateSunny) equals: 2.
+	self assert: (predictedSimulation recognizer activationsOf: stateCloudy) equals: 2.
 	renderedHtml := (server handleRequest: (ZnRequest get: '/mc')) contents.
 	self
 		assert: (renderedHtml includesSubstring: '<td style="padding:5px; width:115px">cloudy</td>')
