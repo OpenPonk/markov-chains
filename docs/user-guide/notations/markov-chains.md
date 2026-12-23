@@ -16,11 +16,14 @@ The **MC Diagram** (Markov Chain) models discrete-time stochastic processes with
 ## Notation-Specific Tools and Workflows
 
 - **Random Simulation:**
-  - Click **Model → Open Simulator** to simulate random walks according to transition probabilities.
-  - Set the number of **Steps** and **Idle [s]:** delay between steps, click **Start**, and control execution with **Run**, **Next**, **Back**, **Pause**, **Resume**, **Stop**, and **Reset**.
-  - The **States / Enterings** table tracks how many times each state has been visited.
+  - Click **Model → Open Simulator** to open the **Markov Chain Simulation** window and simulate random walks according to transition probabilities.
+  - Set the number of **Steps** and **Step delay:** (`0.1 s` to `5 s`), click **Start**, and control execution with **Play** / **Pause**, **Next**, **Back**, **Stop** (ends the run and clears canvas highlights while keeping the results table visible), and **Reset** (clears counters and the results table).
+  - The **States / Enterings** table tracks how many times each state has been visited without modifying the saved model.
 - **Predicted Simulation:**
-  - Click **Model → Open Predicted Simulation** to replay a specific sequence of transitions entered in **Input:** (with configurable **Separated by:** delimiter) and inspect how the chain steps through it.
+  - Click **Model → Open Predicted Simulation** to open the **Predicted Markov Chain Simulation** window, replay a specific sequence of states entered in **Input:** (with configurable **Separated by:** delimiter and **Step delay:**), and inspect how the chain steps through it.
+  - Opening **Predicted Simulation** replaces an open **Random Simulation** window for the same diagram (and vice versa), and closing the diagram editor closes the simulator automatically.
+- **Editing While Simulating:**
+  - Editing or undoing changes to the Markov chain while a simulation is started pauses playback, clears highlights, and shows a **Model changed** banner with a **Restart** button until you click **Restart** or **Stop** (layout and style changes do not interrupt the run).
 - **GraphML Export and Import:**
   - Click **Model → Export as GraphML...** to save the Markov chain to a `.graphml` (or `.xml`) file.
   - Click **Model → Import from GraphML...** to load a Markov chain from a GraphML file into the active editor; OpenPonk refreshes the **Project Tree**, displays all elements, and runs the default layout.
