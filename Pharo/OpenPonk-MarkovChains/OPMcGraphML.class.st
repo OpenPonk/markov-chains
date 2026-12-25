@@ -25,15 +25,32 @@ OPMcGraphML class >> exportPackage: aModel [
 ]
 
 { #category : 'importing' }
+OPMcGraphML class >> importFile: aFile intoModel: aModel inEditor: anEditor [
+
+	| importer parsedModel oldElements |
+	importer := self new.
+	parsedModel := [ importer parseModelFrom: aFile ]
+		               on: Error
+		               do: [ :error |
+				               UIManager default abort: 'Failed to import GraphML: ' , error messageText.
+				               ^ self ].
+	(aModel elements isNotEmpty and: [
+			 (UIManager default
+				  confirm: 'Importing GraphML will replace the current model''s contents. Continue?'
+				  label: 'Import from GraphML') not ]) ifTrue: [ ^ self ].
+	oldElements := aModel elements copy.
+	importer replaceModel: aModel withParsedModel: parsedModel.
+	self updateModelAfterImport: anEditor removingViewModelsFor: oldElements.
+	InformativeNotification signal: 'Imported from ' , aFile fullName
+]
+
+{ #category : 'importing' }
 OPMcGraphML class >> importToModel: aModel inEditor: anEditor [
 	"Imports GraphML model data into aModel and refreshes the diagram controller and layout in anEditor."
 
-	StOpenFilePresenter new
+	(StOpenFilePresenter newApplication: OPApplication current)
 		title: 'Choose a GraphML file to import from';
-		okAction: [ :file |
-				self new import: file into: aModel.
-				InformativeNotification signal: 'Imported from ' , file fullName.
-				self updateModelAfterImport: anEditor ];
+		okAction: [ :file | self importFile: file intoModel: aModel inEditor: anEditor ];
 		extensions: #( graphml xml ) named: 'GraphML files';
 		open
 ]
@@ -41,9 +58,52 @@ OPMcGraphML class >> importToModel: aModel inEditor: anEditor [
 { #category : 'importing' }
 OPMcGraphML class >> updateModelAfterImport: anEditor [
 
+	self updateModelAfterImport: anEditor removingViewModelsFor: #(  )
+]
+
+{ #category : 'importing' }
+OPMcGraphML class >> updateModelAfterImport: anEditor removingViewModelsFor: oldElements [
+
+	| diagramController projectController activeModel openDiagrams removedElements |
+	diagramController := anEditor diagramController.
+	projectController := diagramController projectController.
+	activeModel := diagramController model.
+	openDiagrams := IdentitySet new.
+	removedElements := IdentitySet withAll: oldElements.
+
+	projectController controllers
+		select: [ :eachDiagramController | eachDiagramController model == activeModel ]
+		thenDo: [ :eachDiagramController |
+				| staleController |
+				eachDiagramController deselectAll.
+				eachDiagramController diagramElement ifExists: [ :activeDiagram | openDiagrams add: activeDiagram ].
+				[
+					staleController := eachDiagramController controllers
+						                   detect: [ :eachController | eachController diagramElement isDiagramOnly not ]
+						                   ifNone: [ nil ].
+					staleController isNotNil ] whileTrue: [
+						staleController model ifNotNil: [ :eachModelElement | removedElements add: eachModelElement ].
+						staleController removeControllerAndDiagramElement ].
+				eachDiagramController updateCanvas ].
+
+	(projectController project diagramsOf: activeModel)
+		reject: [ :eachDiagram | openDiagrams includes: eachDiagram ]
+		thenDo: [ :eachClosedDiagram |
+				| staleElement |
+				[
+					staleElement := eachClosedDiagram ownedElements
+						                detect: [ :eachDiagramElement | eachDiagramElement isDiagramOnly not ]
+						                ifNone: [ nil ].
+					staleElement isNotNil ] whileTrue: [
+						staleElement modelElement ifNotNil: [ :eachModelElement | removedElements add: eachModelElement ].
+						staleElement remove ] ].
+
+	removedElements do: [ :eachRemovedElement | projectController viewModelRegistry removeViewModelFor: eachRemovedElement ].
+
 	anEditor workbench projectTree refresh.
-	anEditor diagramController showAllElements.
-	anEditor diagramController layouter defaultLayout
+	diagramController showAllElements.
+	diagramController layouter defaultLayout.
+	projectController undoManager clear
 ]
 
 { #category : 'public-exporting' }
@@ -62,48 +122,109 @@ OPMcGraphML >> export: aModel [
 								with: #graphmlType -> each graphmlType ]))} asDictionary
 ]
 
-{ #category : 'public-exporting' }
-OPMcGraphML >> import: aXml into: model [
-	| doc graph graphData node nodeData edge edgeData nodes |
-	doc := XMLDOMParser parse: aXml.
-	graph := (doc root / #graph) first.
-	graphData := (graph / #data
-		collect: [ :each | (each attributeAt: #key) -> each stringValue ])
-		asDictionary.
-	model uuid: (UUID fromString: (graph attributeAt: #id)).
-	model name: (graphData at: #name).
-	nodes := Dictionary new.
-	graph / #node
-		do: [ :each | 
-			nodeData := (each / #data
-				collect: [ :data | (data attributeAt: #key) -> data stringValue ])
-				asDictionary.
-			node := self nodeForType: (nodeData at: #'node-type').
-			node uuid: (UUID fromString: (each attributeAt: #id)).
-			node name: (nodeData at: #name).
-			nodes at: node uuid put: node.
-			model add: node ].
-	graph / #edge
-		do: [ :each | 
-			edgeData := (each / #data
-				collect: [ :data | (data attributeAt: #key) -> data stringValue ])
-				asDictionary.
-			(edge := OPMcTransition new)
-				uuid: (UUID fromString: (each attributeAt: #id));
-				name: (edgeData at: #name);
-				source: (nodes at: (UUID fromString: (each attributeAt: #source)));
-				target: (nodes at: (UUID fromString: (each attributeAt: #target))).
-				"matchBlock:
-					(OpalCompiler new
-						source: (edgeData at: #matchBlock);
-						evaluate)."
-			model add: edge ].
-	^ model
+{ #category : 'importing' }
+OPMcGraphML >> import: aXml [
+
+	^ self parseModelFrom: aXml
+]
+
+{ #category : 'importing' }
+OPMcGraphML >> import: aXml into: aModel [
+
+	| parsedModel |
+	parsedModel := self parseModelFrom: aXml.
+	^ self replaceModel: aModel withParsedModel: parsedModel
 ]
 
 { #category : 'public-exporting' }
 OPMcGraphML >> nodeForType: aType [
 	^ OPMcState new
+]
+
+{ #category : 'importing' }
+OPMcGraphML >> parseEdge: anEdgeElement into: parsedModel nodes: nodes [
+
+	| edgeData edge |
+	edgeData := (anEdgeElement / #data collect: [ :data | (data attributeAt: #key) -> data stringValue ]) asDictionary.
+	edge := OPMcTransition new.
+	edge
+		uuid: (self parseUuid: (anEdgeElement attributeAt: #id) label: 'edge');
+		name: (edgeData at: #name);
+		source: (nodes at: (self parseUuid: (anEdgeElement attributeAt: #source) label: 'edge source'));
+		target: (nodes at: (self parseUuid: (anEdgeElement attributeAt: #target) label: 'edge target')).
+	parsedModel add: edge
+]
+
+{ #category : 'importing' }
+OPMcGraphML >> parseModelFrom: aXml [
+
+	| doc graphs graph graphData parsedModel nodes |
+	doc := XMLDOMParser parse: aXml.
+	graphs := doc root / #graph.
+	graphs ifEmpty: [ self error: 'Missing <graph> element in GraphML' ].
+	graph := graphs first.
+	graphData := (graph / #data collect: [ :each | (each attributeAt: #key) -> each stringValue ]) asDictionary.
+	parsedModel := OPMc new.
+	parsedModel uuid: (self parseUuid: (graph attributeAt: #id) label: 'graph').
+	parsedModel name: (graphData at: #name).
+	nodes := Dictionary new.
+	graph / #node do: [ :each | self parseNode: each into: parsedModel nodes: nodes ].
+	graph / #edge do: [ :each | self parseEdge: each into: parsedModel nodes: nodes ].
+	^ parsedModel
+]
+
+{ #category : 'importing' }
+OPMcGraphML >> parseNode: aNodeElement into: parsedModel nodes: nodes [
+
+	| nodeData nodeUuid node |
+	nodeData := (aNodeElement / #data collect: [ :data | (data attributeAt: #key) -> data stringValue ]) asDictionary.
+	nodeUuid := self parseUuid: (aNodeElement attributeAt: #id) label: 'node'.
+	(nodes includesKey: nodeUuid) ifTrue: [ self error: 'Duplicate node UUID in GraphML: ' , nodeUuid asString ].
+	node := self nodeForType: (nodeData at: #'node-type').
+	node uuid: nodeUuid.
+	node name: (nodeData at: #name).
+	nodes at: nodeUuid put: node.
+	parsedModel add: node
+]
+
+{ #category : 'importing' }
+OPMcGraphML >> parseUuid: aString label: aLabel [
+
+	(aString isNil or: [ aString isEmpty ]) ifTrue: [
+			self error: (String streamContents: [ :stream |
+						 stream nextPutAll: 'Missing '.
+						 stream nextPutAll: aLabel.
+						 stream nextPutAll: ' UUID in GraphML' ]) ].
+	^ [ UUID fromString: aString ]
+		  on: Error
+		  do: [
+				  self error: (String streamContents: [ :stream |
+							   stream nextPutAll: 'Invalid '.
+							   stream nextPutAll: aLabel.
+							   stream nextPutAll: ' UUID in GraphML: '.
+							   stream nextPutAll: aString asString ]) ]
+]
+
+{ #category : 'importing' }
+OPMcGraphML >> replaceModel: aModel withParsedModel: parsedModel [
+
+	| importedStates importedTransitions |
+	importedStates := parsedModel states copy.
+	importedTransitions := parsedModel transitions copy.
+	importedStates do: [ :eachState |
+			eachState unsubscribe: parsedModel.
+			eachState uuid: UUID new ].
+	importedTransitions do: [ :eachTransition |
+			eachTransition unsubscribe: parsedModel.
+			eachTransition uuid: UUID new ].
+	aModel silentlyDo: [
+			aModel removeAll.
+			aModel name: parsedModel name.
+			aModel addAll: importedStates.
+			aModel addAll: importedTransitions ].
+	aModel announce: (OPModelContentReplaced model: aModel).
+	aModel changed.
+	^ aModel
 ]
 
 { #category : 'public-exporting' }

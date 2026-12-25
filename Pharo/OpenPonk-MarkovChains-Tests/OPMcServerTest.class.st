@@ -403,6 +403,35 @@ OPMcServerTest >> testLoadFileAcceptsXmlAndGraphMlMimeTypesAndRejectsUnsupported
 ]
 
 { #category : 'tests' }
+OPMcServerTest >> testLoadFileRejectsInvalidGraphMlWithoutCorruptingLiveModel [
+
+	| initialModel originalUuid brokenEntity multipartEntity multipartRequest response |
+	initialModel := OPMcExamples exampleMarkovWeather.
+	originalUuid := initialModel uuid.
+	project := OPProject named: 'McServerInvalidUploadTest'.
+	project addModel: initialModel.
+	workbench := OPWorkbench openProject: project.
+	workbench showAllElementsInAllDiagrams.
+	diagramController := workbench projectController controllers first.
+	server instVarNamed: #diagramController put: diagramController.
+	server instVarNamed: #model put: diagramController editor.
+
+	brokenEntity := ZnByteArrayEntity with: '<graphml><broken' utf8Encoded type: 'application/graphml+xml' asZnMimeType.
+	multipartEntity := ZnMultiPartFormDataEntity new.
+	multipartEntity addPart: (ZnMimePart fieldName: #file fileName: 'broken.graphml' entity: brokenEntity).
+	multipartRequest := (ZnRequest post: '/mc')
+		                    entity: multipartEntity;
+		                    yourself.
+
+	response := server handleRequest: multipartRequest.
+	self assert: response statusLine code equals: 400.
+	self assert: diagramController model uuid equals: originalUuid.
+	self assert: diagramController model name equals: 'Markov Weather'.
+	self assert: diagramController model states size equals: 3.
+	self assert: diagramController model transitions size equals: 9
+]
+
+{ #category : 'tests' }
 OPMcServerTest >> testLoadFileUploadImportsGraphMlAndRendersSvg [
 
 	| initialModel graphMlXml bytesEntity multipartEntity multipartRequest response renderedHtml |

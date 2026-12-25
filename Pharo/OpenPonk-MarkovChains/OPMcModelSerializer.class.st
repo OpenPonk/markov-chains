@@ -41,7 +41,7 @@ OPMcModelSerializer >> materializeModelFrom: aStream [
 { #category : 'serialize/materialize' }
 OPMcModelSerializer >> materializeModelFromString: aString [
 
-	^ OPMcGraphML new import: aString into: OPMc new
+	^ OPMcGraphML new import: aString
 ]
 
 { #category : 'serialize/materialize' }

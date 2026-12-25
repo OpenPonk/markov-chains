@@ -487,9 +487,13 @@ OPMcServer >> launchSimRnd: fields via: request [
 { #category : 'request handling' }
 OPMcServer >> loadFile: file via: request [
 
+	| oldElements |
 	(file isNotNil and: [ self isSupportedGraphMlContentType: file contentType ]) ifFalse: [ ^ ZnResponse badRequest: request ].
-	OPMcGraphML new import: file into: diagramController model.
-	OPMcGraphML updateModelAfterImport: model.
+	oldElements := diagramController model elements copy.
+	[ OPMcGraphML new import: file into: diagramController model ]
+		on: Error
+		do: [ ^ ZnResponse badRequest: request ].
+	OPMcGraphML updateModelAfterImport: model removingViewModelsFor: oldElements.
 	self getModelAsSVG.
 	currentHTML := self mustacheHtmlSimType.
 	^ ZnResponse redirect: #mc
