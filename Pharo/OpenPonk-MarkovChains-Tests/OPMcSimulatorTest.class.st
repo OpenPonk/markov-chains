@@ -111,6 +111,56 @@ OPMcSimulatorTest >> testAsyncDeferredPlayFinishesImmediatelyWithoutEnteringStep
 ]
 
 { #category : 'tests' }
+OPMcSimulatorTest >> testCanStartSimulationRejectsInvalidTransitionProbabilities [
+
+	| abortMessages invalidTransition unnamedSource unnamedTarget |
+	abortMessages := OrderedCollection new.
+	(UIManager default stub abort: Any) will: [ :message | abortMessages add: message ].
+	[
+		simulator input text: '2'.
+		invalidTransition := OPMcTransition from: stateGamma to: stateAlpha.
+		markovChain add: invalidTransition.
+
+		self deny: simulator canStartSimulation description: 'Blank transition probability must fail preconditions'.
+		self assert: abortMessages size equals: 1.
+		self
+			assert: (abortMessages first includesSubstring: 'c')
+			description: 'Invalid probability abort message must identify the offending transition source'.
+
+		invalidTransition name: 'abc'.
+		self deny: simulator canStartSimulation description: 'Non-numeric transition probability must fail preconditions'.
+		self assert: abortMessages size equals: 2.
+
+		invalidTransition name: '-0.5'.
+		self deny: simulator canStartSimulation description: 'Negative transition probability must fail preconditions'.
+		self assert: abortMessages size equals: 3.
+
+		unnamedSource := OPMcState new
+			                 name: nil;
+			                 yourself.
+		unnamedTarget := OPMcState new
+			                 name: nil;
+			                 yourself.
+		invalidTransition
+			source: unnamedSource;
+			target: unnamedTarget;
+			name: nil.
+		self deny: simulator canStartSimulation description: 'Nil probability on unnamed states must fail preconditions cleanly'.
+		self
+			assert: (abortMessages last includesSubstring: 'unnamed')
+			description: 'Abort message for unnamed endpoints must use unnamed fallback'.
+
+		invalidTransition
+			source: stateGamma;
+			target: stateAlpha;
+			name: '0'.
+		self
+			assert: simulator canStartSimulation
+			description: 'Zero transition probability must be accepted as valid non-negative number' ] ensure: [
+		UIManager default recoverFromGHMutation ]
+]
+
+{ #category : 'tests' }
 OPMcSimulatorTest >> testIdleGuardsDelaySelectionReopenAndResetWhileStarted [
 
 	| unattachedSimulator openedSimulator stateTable |
@@ -347,6 +397,53 @@ OPMcSimulatorTest >> testPresenterAccessorsAndInputTogglesStartButton [
 
 	simulator input text: ''.
 	self deny: simulator startButton isEnabled description: 'Clearing input must disable startButton again'
+]
+
+{ #category : 'tests' }
+OPMcSimulatorTest >> testResetButtonEnabledWhileStartedFailureReasonDisplayAndNilStateNameSorting [
+
+	| firstUnnamedState secondUnnamedState stateTable |
+	simulator input text: '4'.
+	simulator startButton click.
+	self assert: simulator resetButton isEnabled description: 'Reset button must remain enabled while simulation is started'.
+
+	simulator runSynchronously.
+	self
+		assert: (simulator failureMessage includesSubstring: 'no outgoing transitions')
+		description: 'Hitting a dead-end state must display an inline failure message explaining why'.
+	self assert: simulator failureLabel label equals: simulator failureMessage.
+
+	simulator backButton click.
+	self assertEmpty: simulator failureMessage.
+	self assertEmpty: simulator failureLabel label.
+
+	simulator resetButton click.
+	self deny: simulator stopButton isEnabled description: 'Clicking Reset while started must stop simulation'.
+	self assert: (simulator recognizer activationsOf: stateBeta) equals: 0.
+
+	firstUnnamedState := OPMcState new
+		                     name: nil;
+		                     yourself.
+	secondUnnamedState := OPMcState new
+		                      name: nil;
+		                      yourself.
+	markovChain
+		add: firstUnnamedState;
+		add: secondUnnamedState;
+		add: (OPMcTransition from: stateGamma to: firstUnnamedState named: '1.0');
+		add: (OPMcTransition from: firstUnnamedState to: secondUnnamedState named: '1.0').
+	simulator input text: '5'.
+	simulator startButton click.
+	simulator runSynchronously.
+	simulator listOfStates.
+	stateTable := simulator instVarNamed: #stateTable.
+	self
+		assert: (stateTable items includes: firstUnnamedState)
+		description: 'States table must handle states with nil name without crashing'.
+	self
+		assert: (stateTable items includes: secondUnnamedState)
+		description: 'States table must sort multiple nil-named states without crashing'.
+	self assert: (stateTable columns first evaluation value: firstUnnamedState) equals: ''
 ]
 
 { #category : 'tests' }

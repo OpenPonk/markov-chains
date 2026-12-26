@@ -96,7 +96,7 @@ OPMcPredictedSimulationTest >> testPlayPauseStopAndStaleStateForPredictedSimulat
 
 	simulator startButton click.
 	self deny: simulator separatorInput isEnabled description: 'Start must disable separatorInput'.
-	self deny: simulator resetButton isEnabled description: 'Start must disable resetButton'.
+	self assert: simulator resetButton isEnabled description: 'Start must keep resetButton enabled'.
 	self assert: simulator runButton label equals: 'Play'.
 
 	waitingSemaphore := Semaphore new.
@@ -156,6 +156,24 @@ OPMcPredictedSimulationTest >> testPreconditionsHandlesEmptyInputDataAndMissingS
 	self assert: abortMessages size equals: 1.
 	self assert: abortMessages first equals: 'No state named missing found'.
 	self assert: simulator startButton isEnabled description: 'Failed preconditions must keep startButton enabled'
+]
+
+{ #category : 'tests' }
+OPMcPredictedSimulationTest >> testPredictedFailureDisplaysInlineReasonAndClearsOnReset [
+
+	simulator input text: 'a,z'.
+	simulator startButton click.
+	simulator nextButton click.
+
+	self
+		assert: (simulator failureMessage includesSubstring: 'z')
+		description: 'Predicted mismatch must display inline failure message naming missing target'.
+	self assert: simulator failureLabel label equals: simulator failureMessage.
+
+	simulator resetButton click.
+	self assertEmpty: simulator failureMessage.
+	self assertEmpty: simulator failureLabel label.
+	self deny: simulator stopButton isEnabled description: 'Reset while started must stop predicted simulation cleanly'
 ]
 
 { #category : 'tests' }

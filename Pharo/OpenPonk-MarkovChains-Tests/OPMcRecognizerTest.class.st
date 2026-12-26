@@ -526,6 +526,109 @@ OPMcRecognizerTest >> testPredictedSimulationSuccessAndCompletion [
 ]
 
 { #category : 'tests' }
+OPMcRecognizerTest >> testProbabilitySamplingNeverFiresZeroTransitionAndHandlesSmallProbabilities [
+
+	| zeroTransition oneTransition smallTransition largeTransition stateDelta |
+	stateDelta := OPMcState named: 'd'.
+	zeroTransition := OPMcTransition from: stateGamma to: stateAlpha named: '0'.
+	oneTransition := OPMcTransition from: stateGamma to: stateDelta named: '1.0'.
+	markovChain
+		add: stateDelta;
+		add: zeroTransition;
+		add: oneTransition.
+
+	"Zero-probability transition must never fire even at minimum roll 0.0"
+	200 timesRepeat: [
+			recordedEvents removeAll.
+			recognizer input: '2' startingAt: stateGamma for: '0'.
+			recognizer next.
+			self assert: recordedEvents last place identicalTo: oneTransition ].
+
+	"Small probability < 0.01 after a 0.5 transition must be selectable via continuous sampling"
+	markovChain
+		remove: zeroTransition;
+		remove: oneTransition.
+	largeTransition := OPMcTransition from: stateGamma to: stateAlpha named: '0.5'.
+	smallTransition := OPMcTransition from: stateGamma to: stateDelta named: '0.005'.
+	markovChain
+		add: largeTransition;
+		add: smallTransition.
+	recognizer stub nextRandomUnit willReturn: 0.502.
+	recordedEvents removeAll.
+	recognizer input: '2' startingAt: stateGamma for: '0'.
+	recognizer next.
+	self assert: recordedEvents last place identicalTo: smallTransition
+]
+
+{ #category : 'tests' }
+OPMcRecognizerTest >> testRandomAndPredictedFailuresCarryDiagnosticReasonsAndSurviveInvalidLabels [
+
+	| unlabeledTransition partialTransition unnamedState |
+	self assert: (OPMcRecognizerFailure place: stateAlpha) reason equals: ''.
+	self assert: (OPMcRecognizer parseProbabilityFrom: nil) identicalTo: nil.
+	self assert: (OPMcRecognizer parseProbabilityFrom: '') identicalTo: nil.
+	self assert: (OPMcRecognizer parseProbabilityFrom: '0.5abc') identicalTo: nil.
+	self assert: (OPMcRecognizer parseProbabilityFrom: '-0.1') identicalTo: nil.
+	self assert: (OPMcRecognizer parseProbabilityFrom: 'NaN') identicalTo: nil.
+	self assert: (OPMcRecognizer parseProbabilityFrom: 'Infinity') identicalTo: nil.
+	self assert: (OPMcRecognizer parseProbabilityFrom: '0.25') equals: 0.25.
+
+	"1. Dead-end state reports missing outgoing transitions (including nil-named state)"
+	recognizer input: '3' startingAt: stateGamma for: '0'.
+	recordedEvents removeAll.
+	recognizer next.
+	self assert: recordedEvents last class identicalTo: OPMcRecognizerFailure.
+	self
+		assert: (recordedEvents last reason includesSubstring: 'no outgoing transitions')
+		description: 'Dead-end random failure must explain missing outgoing transitions'.
+
+	unnamedState := OPMcState new
+		                name: nil;
+		                yourself.
+	markovChain add: unnamedState.
+	recognizer input: '3' startingAt: unnamedState for: '0'.
+	recordedEvents removeAll.
+	recognizer next.
+	self assert: recordedEvents last class identicalTo: OPMcRecognizerFailure.
+	self
+		assert: (recordedEvents last reason includesSubstring: 'unnamed')
+		description: 'Dead-end failure on nil-named state must fall back to unnamed label'.
+
+	"2. Unlabeled / non-numeric transition fails cleanly without NumberParserError"
+	unlabeledTransition := OPMcTransition from: stateGamma to: stateAlpha.
+	markovChain add: unlabeledTransition.
+	recognizer input: '3' startingAt: stateGamma for: '0'.
+	recordedEvents removeAll.
+	recognizer next.
+	self assert: recordedEvents last class identicalTo: OPMcRecognizerFailure.
+	self
+		assert: (recordedEvents last reason includesSubstring: 'invalid transition probability')
+		description: 'Invalid transition probability failure must report clear diagnostic reason'.
+
+	"3. Incomplete probability sum (< 1.0) reports outgoing sum when roll misses"
+	markovChain remove: unlabeledTransition.
+	partialTransition := OPMcTransition from: stateGamma to: stateAlpha named: '0.4'.
+	markovChain add: partialTransition.
+	recognizer stub nextRandomUnit willReturn: 0.8.
+	recognizer input: '3' startingAt: stateGamma for: '0'.
+	recordedEvents removeAll.
+	recognizer next.
+	self assert: recordedEvents last class identicalTo: OPMcRecognizerFailure.
+	self
+		assert: (recordedEvents last reason includesSubstring: '0.4')
+		description: 'Incomplete probability sum failure must report the actual outgoing sum'.
+
+	"4. Predicted mismatch reports missing target state"
+	recognizer predictedInput: #( 'a' 'z' ) startingAt: stateAlpha for: '0'.
+	recordedEvents removeAll.
+	recognizer nextPredicted.
+	self assert: recordedEvents last class identicalTo: OPMcRecognizerFailure.
+	self
+		assert: (recordedEvents last reason includesSubstring: 'z')
+		description: 'Predicted failure must name the expected target state'
+]
+
+{ #category : 'tests' }
 OPMcRecognizerTest >> testRecognizerEventAccessors [
 
 	| enterEvent leaveEvent successEvent failureEvent |

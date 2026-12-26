@@ -683,3 +683,31 @@ OPMcServerTest >> testRequestRoutingAndValueDispatch [
 	response := server handleRequest: (ZnRequest post: '/home').
 	self assert: response statusLine code equals: 400
 ]
+
+{ #category : 'tests' }
+OPMcServerTest >> testSerializedStateActivationsHandlesNilStateNamesSafely [
+
+	| randomSimulator firstUnnamed secondUnnamed serialized |
+	self setUpHeadlessDiagramController.
+	firstUnnamed := OPMcState new
+		                name: nil;
+		                yourself.
+	secondUnnamed := OPMcState new
+		                 name: nil;
+		                 yourself.
+	markovChain
+		remove: (markovChain transitions detect: [ :each | each source == stateCloudy ]);
+		add: firstUnnamed;
+		add: secondUnnamed;
+		add: (OPMcTransition from: stateCloudy to: firstUnnamed named: '1.0');
+		add: (OPMcTransition from: firstUnnamed to: secondUnnamed named: '1.0').
+
+	randomSimulator := OPMcSimulator new.
+	randomSimulator instVarNamed: #diagramController put: diagramController.
+	server instVarNamed: #simulator put: randomSimulator.
+	randomSimulator recognizer input: '4' startingAt: stateSunny for: '0'.
+	randomSimulator recognizer nextUpToEnd.
+
+	serialized := server serializedStateActivations.
+	self assert: (serialized collect: [ :each | each at: #name ] as: Array) equals: #( '' '' 'cloudy' )
+]

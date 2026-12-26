@@ -26,7 +26,9 @@ OPMcPredictedSimulation >> buildLayout [
 	boxLayout
 		add: self inputRowLayout height: self class toolbarHeight;
 		add: self controlButtonsRowLayout height: self class toolbarHeight;
-		add: self navigationRowLayout height: self class toolbarHeight;
+		add: self navigationRowLayout height: self class toolbarHeight.
+	failureMessage isNotEmpty ifTrue: [ boxLayout add: failureLabel height: self class toolbarHeight ].
+	boxLayout
 		add: (SpScrollableLayout with: (SpBoxLayout newLeftToRight
 						  add: letterPanel;
 						  yourself))

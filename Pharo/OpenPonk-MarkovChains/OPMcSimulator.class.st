@@ -26,7 +26,9 @@ Class {
 		'diagramWatcher',
 		'uiDispatcher',
 		'isStarted',
-		'isStale'
+		'isStale',
+		'failureLabel',
+		'failureMessage'
 	],
 	#category : 'OpenPonk-MarkovChains-Simulations',
 	#package : 'OpenPonk-MarkovChains',
@@ -56,6 +58,7 @@ OPMcSimulator >> backAction [
 
 	(isStarted and: [ isStale not ]) ifFalse: [ ^ self ].
 	playbackRunner stop.
+	self updateFailureMessage: ''.
 	self stepRecognizerBack.
 	self listOfStates.
 	self updateButtonStates
@@ -77,7 +80,9 @@ OPMcSimulator >> buildLayout [
 	boxLayout
 		add: self inputRowLayout height: self class toolbarHeight;
 		add: self controlButtonsRowLayout height: self class toolbarHeight;
-		add: self navigationRowLayout height: self class toolbarHeight;
+		add: self navigationRowLayout height: self class toolbarHeight.
+	failureMessage isNotEmpty ifTrue: [ boxLayout add: failureLabel height: self class toolbarHeight ].
+	boxLayout
 		add: 'List of States' expand: false;
 		add: self statesTableLayout.
 	^ boxLayout
@@ -94,6 +99,11 @@ OPMcSimulator >> canStartSimulation [
 	(trimmed isEmpty or: [ (trimmed allSatisfy: [ :eachChar | eachChar isDigit ]) not or: [ trimmed asInteger <= 0 ] ]) ifTrue: [
 			UIManager default abort: 'Steps must be a positive integer.'.
 			^ false ].
+	diagramController model transitions
+		detect: [ :eachTransition | (OPMcRecognizer parseProbabilityFrom: eachTransition name) isNil ]
+		ifFound: [ :invalidTransition |
+				UIManager default abort: (self invalidTransitionProbabilityMessageFor: invalidTransition).
+				^ false ].
 	^ true
 ]
 
@@ -128,6 +138,7 @@ OPMcSimulator >> closed [
 	self clearHighlights.
 	isStarted := false.
 	isStale := false.
+	self updateFailureMessage: ''.
 	diagramController := nil.
 	highlighter := nil
 ]
@@ -172,7 +183,7 @@ OPMcSimulator >> connectPresenters [
 		action: [ self nextAction ].
 	runButton action: [ self runAction ].
 	stateTable
-		addColumn: (SpStringTableColumn title: 'States' evaluated: #name);
+		addColumn: (SpStringTableColumn title: 'States' evaluated: [ :eachState | eachState name ifNil: [ '' ] ]);
 		addColumn: (SpStringTableColumn title: 'Enterings' evaluated: [ :eachState | recognizer activationsOf: eachState ]).
 	self updateButtonStates
 ]
@@ -239,6 +250,18 @@ OPMcSimulator >> dispatchToUI: aBlock [
 	uiDispatcher value: aBlock
 ]
 
+{ #category : 'accessing' }
+OPMcSimulator >> failureLabel [
+
+	^ failureLabel
+]
+
+{ #category : 'accessing' }
+OPMcSimulator >> failureMessage [
+
+	^ failureMessage
+]
+
 { #category : 'updating' }
 OPMcSimulator >> handleExternalModelChange [
 
@@ -247,6 +270,7 @@ OPMcSimulator >> handleExternalModelChange [
 	playbackRunner stop.
 	self stopRecognizer.
 	self clearHighlights.
+	self updateFailureMessage: ''.
 	self updateStaleState: true
 ]
 
@@ -285,6 +309,7 @@ OPMcSimulator >> initialize [
 	recognizer := OPMcRecognizer new.
 	isStarted := false.
 	isStale := false.
+	failureMessage := ''.
 	uiDispatcher := [ :aBlock | UIManager default defer: aBlock ].
 	playbackRunner := OPSimulationPlaybackRunner new
 		                  delay: 100;
@@ -317,6 +342,7 @@ OPMcSimulator >> initializePresenters [
 	runButton := self newButton.
 	staleLabel := self newLabel.
 	restartButton := self newButton.
+	failureLabel := self newLabel.
 	stateTable := self newTable.
 	self refreshLayout
 ]
@@ -366,6 +392,23 @@ OPMcSimulator >> inputRowLayout [
 		  yourself
 ]
 
+{ #category : 'private' }
+OPMcSimulator >> invalidTransitionProbabilityMessageFor: aTransition [
+
+	| sourceName targetName rawProbability |
+	sourceName := (aTransition source ifNotNil: [ :sourceState | sourceState name ]) ifNil: [ '' ].
+	targetName := (aTransition target ifNotNil: [ :targetState | targetState name ]) ifNil: [ '' ].
+	rawProbability := aTransition name ifNil: [ '' ].
+	^ String streamContents: [ :stream |
+			  stream nextPutAll: 'Transition from '''.
+			  stream nextPutAll: (sourceName ifEmpty: [ 'unnamed' ]).
+			  stream nextPutAll: ''' to '''.
+			  stream nextPutAll: (targetName ifEmpty: [ 'unnamed' ]).
+			  stream nextPutAll: ''' has invalid probability '''.
+			  stream nextPutAll: rawProbability asString.
+			  stream nextPutAll: ''' (expected a non-negative number).' ]
+]
+
 { #category : 'testing' }
 OPMcSimulator >> isOpen [
 
@@ -379,12 +422,11 @@ OPMcSimulator >> isStale [
 ]
 
 { #category : 'actions' }
-OPMcSimulator >> listOfStates [ 
-		
+OPMcSimulator >> listOfStates [
+
 	stateTable
 		items: recognizer allStates;
-		sortingBlock: [ :a :b | a name < b name ]
-		
+		sortingBlock: [ :firstState :secondState | (firstState name ifNil: [ '' ]) <= (secondState name ifNil: [ '' ]) ]
 ]
 
 { #category : 'layout' }
@@ -467,6 +509,7 @@ OPMcSimulator >> resetAction [
 	playbackRunner stop.
 	self clearHighlights.
 	self updateStaleState: false.
+	self updateFailureMessage: ''.
 	isStarted ifTrue: [
 			self stopRecognizer.
 			isStarted := false ].
@@ -574,6 +617,7 @@ OPMcSimulator >> startAction [
 	self canStartSimulation ifFalse: [ ^ self ].
 	isStarted := true.
 	self updateStaleState: false.
+	self updateFailureMessage: ''.
 	self clearHighlights.
 	self resetStateEntries.
 	stateTable items: #(  ).
@@ -630,6 +674,7 @@ OPMcSimulator >> stopAction [
 	self clearHighlights.
 	isStarted := false.
 	self updateStaleState: false.
+	self updateFailureMessage: ''.
 	self updateButtonStates
 ]
 
@@ -659,11 +704,19 @@ OPMcSimulator >> updateButtonStates [
 	self inputPresenters do: [ :eachPresenter | eachPresenter enabled: isStarted not ].
 	startButton enabled: (isStarted not and: [ input text isNotEmpty ]).
 	stopButton enabled: isStarted.
-	resetButton enabled: (isStarted not or: [ isStale ]).
 	backButton enabled: (canInteract and: [ isPlaying not and: [ recognizer consumed isNotEmpty ] ]).
 	nextButton enabled: (canInteract and: [ isPlaying not and: [ recognizer canContinue ] ]).
 	runButton enabled: (canInteract and: [ isPlaying or: [ recognizer canContinue ] ]).
 	self updatePlayPauseButton
+]
+
+{ #category : 'updating' }
+OPMcSimulator >> updateFailureMessage: aString [
+
+	failureMessage = aString ifTrue: [ ^ self ].
+	failureMessage := aString.
+	failureLabel label: failureMessage.
+	self refreshLayout
 ]
 
 { #category : 'updating' }
@@ -712,6 +765,7 @@ OPMcSimulator >> watchRecognizer: aRecognizer [
 		when: OPMcRecognizerFailure
 		do: [ :ann |
 				self highlighter highlightStrokeOfModel: ann place color: [ :theme | theme errorColor ].
+				self updateFailureMessage: ann reason.
 				self listOfStates.
 				self handleRecognizerFailure: aRecognizer.
 				self updateButtonStates ]

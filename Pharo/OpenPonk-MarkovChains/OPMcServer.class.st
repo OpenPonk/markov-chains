@@ -599,8 +599,9 @@ OPMcServer >> positiveNumberFrom: aString [
 { #category : 'private' }
 OPMcServer >> serializedStateActivations [
 
-	^ (simulator recognizer allStates sorted: [ :a :b | a name < b name ]) collect: [ :each |
-		  Dictionary with: #name -> each name with: #activation -> (simulator recognizer activationsOf: each) ]
+	^ (simulator recognizer allStates sorted: [ :firstState :secondState |
+		   (firstState name ifNil: [ '' ]) <= (secondState name ifNil: [ '' ]) ]) collect: [ :each |
+		  Dictionary with: #name -> (each name ifNil: [ '' ]) with: #activation -> (simulator recognizer activationsOf: each) ]
 ]
 
 { #category : 'accessing' }

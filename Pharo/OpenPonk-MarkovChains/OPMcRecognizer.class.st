@@ -13,12 +13,28 @@ Class {
 		'idle',
 		'globalCounter',
 		'consumedBack',
-		'activationCounts'
+		'activationCounts',
+		'randomGenerator'
 	],
 	#category : 'OpenPonk-MarkovChains-Simulations',
 	#package : 'OpenPonk-MarkovChains',
 	#tag : 'Simulations'
 }
+
+{ #category : 'parsing' }
+OPMcRecognizer class >> parseProbabilityFrom: aString [
+
+	| trimmed stream parsed floatValue |
+	aString ifNil: [ ^ nil ].
+	trimmed := aString asString trimBoth.
+	trimmed isEmpty ifTrue: [ ^ nil ].
+	stream := trimmed readStream.
+	parsed := Number readFrom: stream ifFail: [ ^ nil ].
+	stream atEnd ifFalse: [ ^ nil ].
+	floatValue := parsed asFloat.
+	(floatValue isNaN or: [ floatValue isInfinite or: [ floatValue < 0.0 ] ]) ifTrue: [ ^ nil ].
+	^ floatValue
+]
 
 { #category : 'accessing' }
 OPMcRecognizer >> activationsOf: aState [
@@ -80,7 +96,14 @@ OPMcRecognizer >> beCompletePredicted [
 
 { #category : 'terminators' }
 OPMcRecognizer >> beFailure [
-	self announce: (OPMcRecognizerFailure place: current).
+
+	self beFailureWithReason: ''
+]
+
+{ #category : 'terminators' }
+OPMcRecognizer >> beFailureWithReason: aString [
+
+	self announce: (OPMcRecognizerFailure place: current reason: aString)
 ]
 
 { #category : 'terminators' }
@@ -99,9 +122,15 @@ OPMcRecognizer >> canContinue [
 { #category : 'private' }
 OPMcRecognizer >> completeWithTargetCount: aTargetCount [
 
-	(current outgoing isNil or: [ globalCounter = aTargetCount ])
+	self completeWithTargetCount: aTargetCount failureReason: ''
+]
+
+{ #category : 'private' }
+OPMcRecognizer >> completeWithTargetCount: aTargetCount failureReason: aReasonString [
+
+	globalCounter = aTargetCount
 		ifTrue: [ self beSuccess ]
-		ifFalse: [ self beFailure ].
+		ifFalse: [ self beFailureWithReason: aReasonString ].
 	canContinue := false
 ]
 
@@ -131,7 +160,8 @@ OPMcRecognizer >> consumedBackEmpty [
 
 	current outgoing do: [ :each | each target name = (input at: globalCounter + 1) asString ifTrue: [ transition := each ] ].
 
-	transition ifNil: [ ^ self beCompletePredicted ].
+	transition ifNil: [
+		^ self completeWithTargetCount: input size failureReason: (self missingPredictedTransitionReasonFrom: current) ].
 	self goTo: transition
 ]
 
@@ -150,7 +180,8 @@ OPMcRecognizer >> consumedBackNotEmpty [
 								^ self beCompletePredicted ].
 							globalCounter < input size ifTrue: [
 								current outgoing do: [ :each | each target name = (input at: globalCounter + 1) asString ifTrue: [ transition := each ] ] ].
-							transition ifNil: [ ^ self beCompletePredicted ].
+							transition ifNil: [
+								^ self completeWithTargetCount: input size failureReason: (self missingPredictedTransitionReasonFrom: current) ].
 							self goTo: transition ]
 					ifFalse: [ ^ self goTo: consumed top target ] ]
 		ifFalse: [
@@ -234,6 +265,7 @@ OPMcRecognizer >> initialize [
 	consumed := Stack new.
 	consumedBack := Stack new.
 	activationCounts := IdentityDictionary new.
+	randomGenerator := Random new.
 	canContinue := false
 ]
 
@@ -295,17 +327,32 @@ OPMcRecognizer >> isPathEmpty [
 	^ path isEmpty
 ]
 
+{ #category : 'private' }
+OPMcRecognizer >> missingPredictedTransitionReasonFrom: aState [
+
+	| expectedName |
+	expectedName := globalCounter < input size
+		                ifTrue: [ (input at: globalCounter + 1) asString ]
+		                ifFalse: [ '' ].
+	^ String streamContents: [ :stream |
+			  stream nextPutAll: 'Stopped at '''.
+			  stream nextPutAll: (self stateDisplayNameFor: aState).
+			  stream nextPutAll: ''': no outgoing transition to '''.
+			  stream nextPutAll: expectedName.
+			  stream nextPutAll: '''.' ]
+]
+
 { #category : 'accessing' }
 OPMcRecognizer >> next [
 
-	| transition sum probability |
+	| transition |
 	consumedBack isNotEmpty
 		ifTrue: [
 				canContinue ifFalse: [ ^ self beComplete ].
 				current isTransition ifTrue: [
 						consumed push: consumedBack pop.
 						^ self goTo: current target ].
-				((current isState and: [ current outgoing isNil ]) or: [ globalCounter = input asNumber ]) ifTrue: [
+				globalCounter = input asNumber ifTrue: [
 						self incrementActivationsOf: current.
 						^ self beComplete ].
 				(current isState and: [ consumed size > 1 ]) ifTrue: [
@@ -318,7 +365,7 @@ OPMcRecognizer >> next [
 				consumed push: current.
 				canContinue ifFalse: [ ^ self beComplete ].
 				current isTransition ifTrue: [ ^ self goTo: current target ].
-				((current isState and: [ current outgoing isNil ]) or: [ globalCounter = input asNumber ]) ifTrue: [
+				globalCounter = input asNumber ifTrue: [
 						path push: current.
 						self incrementActivationsOf: current.
 						^ self beComplete ].
@@ -327,12 +374,8 @@ OPMcRecognizer >> next [
 						self incrementActivationsOf: current.
 						self incrementGC ] ].
 
-	probability := (0 to: 100) atRandom.
-	sum := 0.
-	current outgoing do: [ :each |
-			sum := sum + (each name asNumber * 100).
-			(probability <= sum and: [ transition isNil ]) ifTrue: [ transition := each ] ].
-	transition ifNil: [ ^ self beComplete ].
+	transition := self selectRandomTransitionFrom: current.
+	transition ifNil: [ ^ self ].
 	self goTo: transition
 ]
 
@@ -341,6 +384,12 @@ OPMcRecognizer >> nextPredicted [
 	consumedBack isNotEmpty 
 		ifTrue:[ self consumedBackNotEmpty ]
 		ifFalse: [ self consumedBackEmpty ]. 
+]
+
+{ #category : 'private' }
+OPMcRecognizer >> nextRandomUnit [
+
+	^ randomGenerator next
 ]
 
 { #category : 'stepping' }
@@ -353,6 +402,29 @@ OPMcRecognizer >> nextUpToEnd [
 OPMcRecognizer >> nextUpToEndPredicted [
 
 	self runUntilStoppedUsing: [ self nextPredicted ]
+]
+
+{ #category : 'private' }
+OPMcRecognizer >> noOutgoingTransitionsReasonFor: aState [
+
+	^ String streamContents: [ :stream |
+			  stream nextPutAll: 'Stopped at '''.
+			  stream nextPutAll: (self stateDisplayNameFor: aState).
+			  stream nextPutAll: ''': state has no outgoing transitions (add transitions or a 1.0 self-loop).' ]
+]
+
+{ #category : 'private' }
+OPMcRecognizer >> noTransitionSelectedReasonFor: aState probabilitySum: aFloat hasInvalid: hasInvalid [
+
+	^ String streamContents: [ :stream |
+			  stream nextPutAll: 'Stopped at '''.
+			  stream nextPutAll: (self stateDisplayNameFor: aState).
+			  hasInvalid
+				  ifTrue: [ stream nextPutAll: ''': invalid transition probability (expected non-negative numbers summing to 1.0).' ]
+				  ifFalse: [
+						  stream nextPutAll: ''': no transition chosen (outgoing probabilities sum to '.
+						  stream print: (aFloat round: 4).
+						  stream nextPutAll: ' instead of 1.0).' ] ]
 ]
 
 { #category : 'actions' }
@@ -412,6 +484,36 @@ OPMcRecognizer >> resume [
 OPMcRecognizer >> runUntilStoppedUsing: aStepBlock [
 
 	[ canContinue ] whileTrue: [ aStepBlock value ]
+]
+
+{ #category : 'private' }
+OPMcRecognizer >> selectRandomTransitionFrom: aState [
+
+	| outgoingTransitions roll sum selected hasInvalid |
+	outgoingTransitions := aState outgoing.
+	outgoingTransitions ifEmpty: [
+			self completeWithTargetCount: input asNumber failureReason: (self noOutgoingTransitionsReasonFor: aState).
+			^ nil ].
+	roll := self nextRandomUnit.
+	sum := 0.0.
+	selected := nil.
+	hasInvalid := false.
+	outgoingTransitions do: [ :eachTransition |
+			(self class parseProbabilityFrom: eachTransition name) ifNil: [ hasInvalid := true ] ifNotNil: [ :weight |
+					weight > 0.0 ifTrue: [
+							sum := sum + weight.
+							(selected isNil and: [ roll < sum ]) ifTrue: [ selected := eachTransition ] ] ] ].
+	selected ifNotNil: [ ^ selected ].
+	self
+		completeWithTargetCount: input asNumber
+		failureReason: (self noTransitionSelectedReasonFor: aState probabilitySum: sum hasInvalid: hasInvalid).
+	^ nil
+]
+
+{ #category : 'private' }
+OPMcRecognizer >> stateDisplayNameFor: aState [
+
+	^ (aState name ifNil: [ '' ]) ifEmpty: [ 'unnamed' ]
 ]
 
 { #category : 'actions' }
