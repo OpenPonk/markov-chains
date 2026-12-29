@@ -209,7 +209,7 @@ OPMcThemeTest >> testSimulatorHighlightsUseDiagramThemeAndOpenOnPropagatesApplic
 
 		OPDiagramTheme use: darkTheme during: [
 				diagramController diagramElement updateRenderFromTheme.
-				simulator input text: '2'.
+				simulator input text: '3'.
 				simulator startAction.
 				self assert: alphaShape borderColor equals: darkTheme warningColor.
 

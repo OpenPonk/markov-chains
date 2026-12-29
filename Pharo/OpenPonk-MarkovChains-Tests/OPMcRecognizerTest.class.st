@@ -133,7 +133,7 @@ OPMcRecognizerTest >> testBackAndNextAfterTwoStepsWithSingleTransitionInConsumed
 	self assert: recordedEvents last place identicalTo: stateBeta.
 
 	recognizer back.
-	self assert: recordedEvents last place identicalTo: stateAlpha.
+	self assert: recordedEvents last place identicalTo: transitionAlphaBeta.
 
 	recognizer next.
 	self assert: recordedEvents last place identicalTo: stateBeta.
@@ -153,6 +153,8 @@ OPMcRecognizerTest >> testBackAndResumeNextInRandomSimulation [
 	self assertEmpty: recordedEvents.
 
 	5 timesRepeat: [ recognizer next ].
+	self assert: (recognizer activationsOf: stateAlpha) equals: 1.
+	self assert: (recognizer activationsOf: stateBeta) equals: 1.
 	self assert: (recognizer activationsOf: stateGamma) equals: 1.
 	self assert: recognizer globalCounter equals: 3.
 	self assert: recordedEvents last place identicalTo: transitionGammaAlpha.
@@ -160,14 +162,16 @@ OPMcRecognizerTest >> testBackAndResumeNextInRandomSimulation [
 	recognizer back.
 	self assert: (recognizer activationsOf: stateGamma) equals: 0.
 	self assert: recognizer globalCounter equals: 2.
-	self assert: recordedEvents last place identicalTo: transitionBetaGamma.
-
-	recognizer next.
 	self assert: recordedEvents last place identicalTo: stateGamma.
 
-	recognizer back.
-	recognizer back.
+	recognizer next.
+	self assert: (recognizer activationsOf: stateGamma) equals: 1.
+	self assert: recognizer globalCounter equals: 3.
+	self assert: recordedEvents last place identicalTo: transitionGammaAlpha.
+
+	3 timesRepeat: [ recognizer back ].
 	self assert: recordedEvents last place identicalTo: stateBeta.
+	self assert: (recognizer activationsOf: stateBeta) equals: 0.
 	self assert: recognizer globalCounter equals: 1.
 
 	recognizer pause.
@@ -176,9 +180,9 @@ OPMcRecognizerTest >> testBackAndResumeNextInRandomSimulation [
 
 	recognizer resume.
 	recognizer next.
-	self assert: (recognizer activationsOf: stateBeta) equals: 2.
+	self assert: (recognizer activationsOf: stateBeta) equals: 1.
 	self assert: recognizer globalCounter equals: 2.
-	self assert: recordedEvents last place identicalTo: stateGamma
+	self assert: recordedEvents last place identicalTo: transitionBetaGamma
 ]
 
 { #category : 'tests' }
@@ -257,15 +261,19 @@ OPMcRecognizerTest >> testBackToInitialStateAndNextFromSingleConsumedBack [
 
 	recognizer next.
 	self assert: recordedEvents last place identicalTo: transitionAlphaBeta.
+	self assert: recognizer globalCounter equals: 1.
 
 	recognizer back.
 	self assertEmpty: recognizer consumed.
 	self assert: recordedEvents last place identicalTo: stateAlpha.
-	self assert: recognizer globalCounter equals: 1.
+	self assert: recognizer globalCounter equals: 0.
+	self assert: (recognizer activationsOf: stateAlpha) equals: 0.
 
 	recognizer next.
 	self assert: recordedEvents last place identicalTo: transitionAlphaBeta.
-	self assert: recognizer consumed size equals: 1
+	self assert: recognizer consumed size equals: 1.
+	self assert: recognizer globalCounter equals: 1.
+	self assert: (recognizer activationsOf: stateAlpha) equals: 1
 ]
 
 { #category : 'tests' }
@@ -297,6 +305,63 @@ OPMcRecognizerTest >> testConsumedBackNotEmptyAdvancesToTransitionAndCompletes [
 	self assert: recognizer globalCounter equals: 3.
 	self assert: recordedEvents last class identicalTo: OPMcRecognizerSuccess.
 	self assert: recordedEvents last place identicalTo: stateGamma
+]
+
+{ #category : 'tests' }
+OPMcRecognizerTest >> testFractionProbabilityParsingAndOutgoingSumOverflowFailure [
+
+	| exampleChain overflowState targetState selfLoop overflowTransition invalidTransition |
+	self assert: (OPMcRecognizer parseProbabilityFrom: '1/27') closeTo: (1 / 27) asFloat.
+	self assert: (OPMcRecognizer parseProbabilityFrom: '1/3') closeTo: (1 / 3) asFloat.
+	self assert: (OPMcRecognizer parseProbabilityFrom: '2/5') closeTo: 0.4.
+	self assert: (OPMcRecognizer parseProbabilityFrom: '0/5') equals: 0.0.
+	self assert: (OPMcRecognizer parseProbabilityFrom: ' 1 / 4 ') closeTo: 0.25.
+	self assert: (OPMcRecognizer parseProbabilityFrom: '1/0') identicalTo: nil.
+	self assert: (OPMcRecognizer parseProbabilityFrom: '1/-2') identicalTo: nil.
+	self assert: (OPMcRecognizer parseProbabilityFrom: '-1/3') identicalTo: nil.
+	self assert: (OPMcRecognizer parseProbabilityFrom: '1/2/3') identicalTo: nil.
+	self assert: (OPMcRecognizer parseProbabilityFrom: '/3') identicalTo: nil.
+	self assert: (OPMcRecognizer parseProbabilityFrom: '1/') identicalTo: nil.
+
+	exampleChain := OPMcExamples exampleMarkovChain.
+	self assert: exampleChain states size equals: 27.
+	exampleChain states do: [ :eachState |
+			| outgoingSum |
+			self assert: eachState outgoing size equals: 27.
+			self
+				assert: (eachState outgoing allSatisfy: [ :eachTransition | eachTransition name = '1/27' ])
+				description: 'Each example transition must use exact fraction 1/27'.
+			outgoingSum := eachState outgoing sum: [ :eachTransition | OPMcRecognizer parseProbabilityFrom: eachTransition name ].
+			self assert: outgoingSum closeTo: 1.0 ].
+
+	overflowState := OPMcState named: 'over'.
+	targetState := OPMcState named: 'dest'.
+	selfLoop := OPMcTransition from: overflowState to: overflowState named: '1.0'.
+	overflowTransition := OPMcTransition from: overflowState to: targetState named: '0.5'.
+	markovChain
+		add: overflowState;
+		add: targetState;
+		add: selfLoop;
+		add: overflowTransition.
+	recognizer stub nextRandomUnit willReturn: 0.2.
+	recognizer input: '3' startingAt: overflowState for: '0'.
+	recordedEvents removeAll.
+	recognizer next.
+	self assert: recordedEvents last class identicalTo: OPMcRecognizerFailure.
+	self
+		assert: (recordedEvents last reason includesSubstring: '1.5')
+		description: 'Overflowing probability sum (> 1.0) must fail with actual outgoing sum'.
+
+	markovChain remove: overflowTransition.
+	invalidTransition := OPMcTransition from: overflowState to: targetState named: 'bad'.
+	markovChain add: invalidTransition.
+	recognizer input: '3' startingAt: overflowState for: '0'.
+	recordedEvents removeAll.
+	recognizer next.
+	self assert: recordedEvents last class identicalTo: OPMcRecognizerFailure.
+	self
+		assert: (recordedEvents last reason includesSubstring: 'invalid transition probability')
+		description: 'Invalid sibling transition must fail even when an earlier transition matched the random roll'
 ]
 
 { #category : 'tests' }
@@ -333,9 +398,9 @@ OPMcRecognizerTest >> testInputConfigurationAndReset [
 
 	recognizer input: '' startingAt: stateAlpha.
 	self assert: recognizer inputs equals: ''.
-	self assert: recognizer globalCounter equals: 1.
-	self assert: recognizer inputPosition equals: 1.
-	self assert: recognizer inputPositionExclNil equals: 2.
+	self assert: recognizer globalCounter equals: 0.
+	self assert: recognizer inputPosition equals: 0.
+	self assert: recognizer inputPositionExclNil equals: 1.
 	self assert: recognizer isInputEmpty description: 'Empty input at state should report empty'.
 	self assert: recognizer isPathEmpty description: 'Path should be empty before stepping'.
 	self assertEmpty: recognizer consumed.
@@ -352,18 +417,18 @@ OPMcRecognizerTest >> testInputConfigurationAndReset [
 	recognizer reset.
 	self assert: recognizer isPathEmpty description: 'Reset should clear path'.
 	self assertEmpty: recognizer consumed.
-	self assert: recognizer globalCounter equals: 1.
+	self assert: recognizer globalCounter equals: 0.
 
 	recognizer input: '1' startingAt: stateAlpha for: '0'.
 	recognizer next.
 	recognizer stop.
 	self assert: recognizer isPathEmpty description: 'Stop should clear path'.
 	self assertEmpty: recognizer consumed.
-	self assert: recognizer globalCounter equals: 1.
+	self assert: recognizer globalCounter equals: 0.
 
 	recordedEvents removeAll.
 	recognizer next.
-	self assert: recordedEvents last class identicalTo: OPMcRecognizerSuccess.
+	self assert: recordedEvents last class identicalTo: OPMcRecognizerFailure.
 
 	recognizer predictedInput: #( 'a' 'b' 'c' ) startingAt: stateAlpha for: '0'.
 	self assert: recognizer inputs equals: #( 'a' 'b' 'c' ).
@@ -393,19 +458,22 @@ OPMcRecognizerTest >> testNextCompletesWhenConsumedBackNotEmptyReachesStepLimit 
 	| transitionGammaAlpha |
 	transitionGammaAlpha := OPMcTransition from: stateGamma to: stateAlpha named: '1.0'.
 	markovChain add: transitionGammaAlpha.
-	recognizer input: '2' startingAt: stateAlpha for: '0'.
+	recognizer input: '3' startingAt: stateAlpha for: '0'.
 
-	4 timesRepeat: [ recognizer next ].
-	self assert: recognizer globalCounter equals: 2.
+	5 timesRepeat: [ recognizer next ].
+	self assert: recognizer globalCounter equals: 3.
+	self assert: (recognizer activationsOf: stateGamma) equals: 1.
 
 	recognizer back.
 	self assert: recognizer globalCounter equals: 2.
+	self assert: (recognizer activationsOf: stateGamma) equals: 0.
 	recordedEvents removeAll.
 
 	recognizer next.
-	self assert: (recognizer activationsOf: stateBeta) equals: 2.
+	self assert: (recognizer activationsOf: stateGamma) equals: 1.
+	self assert: recognizer globalCounter equals: 3.
 	self assert: recordedEvents last class identicalTo: OPMcRecognizerSuccess.
-	self assert: recordedEvents last place identicalTo: stateBeta
+	self assert: recordedEvents last place identicalTo: stateGamma
 ]
 
 { #category : 'tests' }
@@ -432,7 +500,7 @@ OPMcRecognizerTest >> testNextRandomSimulationFailureOnDeadEndAndZeroProbability
 { #category : 'tests' }
 OPMcRecognizerTest >> testNextRandomSimulationSuccessAndPauseResume [
 
-	recognizer input: '2' startingAt: stateAlpha for: '0'.
+	recognizer input: '3' startingAt: stateAlpha for: '0'.
 	recordedEvents removeAll.
 
 	recognizer next.
@@ -453,9 +521,10 @@ OPMcRecognizerTest >> testNextRandomSimulationSuccessAndPauseResume [
 
 	recognizer resume.
 	recordedEvents removeAll.
-	recognizer input: '2' startingAt: stateAlpha for: '0'.
+	recognizer input: '3' startingAt: stateAlpha for: '0'.
 	2 timesRepeat: [ recognizer next ].
 	self assert: recordedEvents last place identicalTo: stateBeta.
+	self assert: (recognizer activationsOf: stateAlpha) equals: 1.
 
 	recognizer next.
 	self assert: (recognizer activationsOf: stateBeta) equals: 1.
@@ -467,15 +536,16 @@ OPMcRecognizerTest >> testNextRandomSimulationSuccessAndPauseResume [
 
 	recognizer next.
 	self assert: (recognizer activationsOf: stateGamma) equals: 1.
+	self assert: recognizer globalCounter equals: 3.
 	self assert: recordedEvents last class identicalTo: OPMcRecognizerSuccess.
 	self assert: recordedEvents last place identicalTo: stateGamma.
 
 	recordedEvents removeAll.
-	recognizer input: '2' startingAt: stateAlpha for: '0'.
+	recognizer input: '3' startingAt: stateAlpha for: '0'.
 	recognizer nextUpToEnd.
 	self assert: recordedEvents last class identicalTo: OPMcRecognizerSuccess.
 	self assert: recordedEvents last place identicalTo: stateGamma.
-	self assert: recognizer globalCounter equals: 2.
+	self assert: recognizer globalCounter equals: 3.
 	self deny: recognizer isPathEmpty description: 'Completed run should populate path'
 ]
 
@@ -626,6 +696,73 @@ OPMcRecognizerTest >> testRandomAndPredictedFailuresCarryDiagnosticReasonsAndSur
 	self
 		assert: (recordedEvents last reason includesSubstring: 'z')
 		description: 'Predicted failure must name the expected target state'
+]
+
+{ #category : 'tests' }
+OPMcRecognizerTest >> testRandomSimulationCountsInitialStateConsistentlyForSingleAndMultipleSteps [
+
+	| selfLoopGamma |
+	selfLoopGamma := OPMcTransition from: stateGamma to: stateGamma named: '1.0'.
+	markovChain add: selfLoopGamma.
+
+	recognizer input: '1' startingAt: stateAlpha for: '0'.
+	recordedEvents removeAll.
+	recognizer nextUpToEnd.
+	self assert: recordedEvents last class identicalTo: OPMcRecognizerSuccess.
+	self assert: recordedEvents last place identicalTo: stateAlpha.
+	self assert: recognizer globalCounter equals: 1.
+	self assertCollection: recognizer allStates hasSameElements: { stateAlpha }.
+	self assert: (recognizer activationsOf: stateAlpha) equals: 1.
+	self assert: (recognizer activationsOf: stateBeta) equals: 0.
+	self assert: (recognizer activationsOf: stateGamma) equals: 0.
+
+	recognizer input: '3' startingAt: stateAlpha for: '0'.
+	recordedEvents removeAll.
+	recognizer nextUpToEnd.
+	self assert: recordedEvents last class identicalTo: OPMcRecognizerSuccess.
+	self assert: recordedEvents last place identicalTo: stateGamma.
+	self assert: recognizer globalCounter equals: 3.
+	self assertCollection: recognizer allStates hasSameElements: {
+			stateAlpha.
+			stateBeta.
+			stateGamma }.
+	self assert: (recognizer activationsOf: stateAlpha) equals: 1.
+	self assert: (recognizer activationsOf: stateBeta) equals: 1.
+	self assert: (recognizer activationsOf: stateGamma) equals: 1.
+
+	recognizer input: '4' startingAt: stateAlpha for: '0'.
+	recordedEvents removeAll.
+	recognizer nextUpToEnd.
+	self assert: recordedEvents last class identicalTo: OPMcRecognizerSuccess.
+	self assert: recordedEvents last place identicalTo: stateGamma.
+	self assert: recognizer globalCounter equals: 4.
+	self assert: (recognizer activationsOf: stateAlpha) equals: 1.
+	self assert: (recognizer activationsOf: stateBeta) equals: 1.
+	self assert: (recognizer activationsOf: stateGamma) equals: 2.
+
+	"Stepping back from completion and forward again must preserve exact activation counts without double-counting"
+	recognizer back.
+	self assert: recognizer globalCounter equals: 3.
+	self assert: (recognizer activationsOf: stateGamma) equals: 1.
+	recognizer back.
+	self assert: recognizer globalCounter equals: 3.
+	self assert: (recognizer activationsOf: stateGamma) equals: 1.
+	recognizer next.
+	recognizer next.
+	self assert: recognizer globalCounter equals: 4.
+	self assert: (recognizer activationsOf: stateAlpha) equals: 1.
+	self assert: (recognizer activationsOf: stateBeta) equals: 1.
+	self assert: (recognizer activationsOf: stateGamma) equals: 2.
+
+	"Replaying from consumedBack onto a state whose transition fails must stop cleanly with failure"
+	recognizer input: '3' startingAt: stateAlpha for: '0'.
+	recognizer next.
+	recognizer back.
+	markovChain remove: transitionAlphaBeta.
+	recordedEvents removeAll.
+	recognizer next.
+	self assert: recordedEvents last class identicalTo: OPMcRecognizerFailure.
+	self deny: recognizer canContinue description: 'Failing transition selection during replay must halt simulation'
 ]
 
 { #category : 'tests' }

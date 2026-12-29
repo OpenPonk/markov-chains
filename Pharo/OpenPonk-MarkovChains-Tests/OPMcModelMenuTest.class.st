@@ -41,8 +41,7 @@ OPMcModelMenuTest >> testModelMenuActivationsDefineExpectedGroupAndOrder [
 		                  (OPMcExportXmlCommand -> 10).
 		                  (OPMcImportXmlCommand -> 20).
 		                  (OPMcOpenSimulatorCommand -> 30).
-		                  (OPMcOpenPredictedSimulationCommand -> 40).
-		                  (OPMcLaunchServerCommand -> 50) }.
+		                  (OPMcOpenPredictedSimulationCommand -> 40) }.
 	expectedOrders do: [ :eachPair |
 			| activation |
 			activation := eachPair key modelMenuActivation.
@@ -69,36 +68,28 @@ OPMcModelMenuTest >> testModelMenuContainsMcCommanderActivationsWhenMcEditorFocu
 
 	self
 		assertCollection: subMenuLabels
-		includesAll: #( 'Export as GraphML...' 'Import from GraphML...' 'Open Simulator' 'Open Predicted Simulation'
-		   'Launch Server' )
+		includesAll: #( 'Export as GraphML...' 'Import from GraphML...' 'Open Simulator' 'Open Predicted Simulation' )
 ]
 
 { #category : 'tests' }
 OPMcModelMenuTest >> testSimulatorPredictedAndServerCommandsExecuteDelegation [
 
-	| mockDiagramController mockEditor toolContext openedSimulatorController openedPredictedController launchedEditor mockServer simulatorCommand predictedCommand serverCommand |
+	| mockDiagramController mockEditor toolContext openedSimulatorController openedPredictedController simulatorCommand predictedCommand |
 	mockDiagramController := Mock new.
 	mockEditor := Mock new.
 	mockEditor stub diagramController willReturn: mockDiagramController.
 
 	openedSimulatorController := nil.
 	openedPredictedController := nil.
-	launchedEditor := nil.
 	(OPMcSimulator stub openOn: Any) will: [ :aController | openedSimulatorController := aController ].
 	(OPMcPredictedSimulation stub openOn: Any) will: [ :aController | openedPredictedController := aController ].
-	mockServer := Mock new.
-	(mockServer stub launch: Any) will: [ :anEditor | launchedEditor := anEditor ].
-	OPMcServer stub new willReturn: mockServer.
 
 	simulatorCommand := OPMcOpenSimulatorCommand new.
 	predictedCommand := OPMcOpenPredictedSimulationCommand new.
-	serverCommand := OPMcLaunchServerCommand new.
 	self assert: simulatorCommand defaultMenuItemName equals: 'Open Simulator'.
 	self assert: simulatorCommand defaultMenuIcon bits equals: OPMcIcons opMcDiagramIcon bits.
 	self assert: predictedCommand defaultMenuItemName equals: 'Open Predicted Simulation'.
 	self assert: predictedCommand defaultMenuIcon bits equals: OPMcIcons opMcDiagramIcon bits.
-	self assert: serverCommand defaultMenuItemName equals: 'Launch Server'.
-	self assert: serverCommand defaultMenuIcon bits equals: OPMcIcons opMcDiagramIcon bits.
 
 	toolContext := CmdSimpleToolContext for: mockEditor.
 	CmdCommandActivator new
@@ -111,13 +102,7 @@ OPMcModelMenuTest >> testSimulatorPredictedAndServerCommandsExecuteDelegation [
 		command: predictedCommand;
 		context: toolContext;
 		executeCommand.
-	self assert: openedPredictedController identicalTo: mockDiagramController.
-
-	CmdCommandActivator new
-		command: serverCommand;
-		context: toolContext;
-		executeCommand.
-	self assert: launchedEditor identicalTo: mockEditor
+	self assert: openedPredictedController identicalTo: mockDiagramController
 ]
 
 { #category : 'tests' }

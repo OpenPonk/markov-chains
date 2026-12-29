@@ -104,6 +104,15 @@ OPMcSimulator >> canStartSimulation [
 		ifFound: [ :invalidTransition |
 				UIManager default abort: (self invalidTransitionProbabilityMessageFor: invalidTransition).
 				^ false ].
+	diagramController model states
+		detect: [ :eachState |
+				eachState outgoing isNotEmpty and: [
+						| outgoingSum |
+						outgoingSum := eachState outgoing sum: [ :eachTransition | OPMcRecognizer parseProbabilityFrom: eachTransition name ].
+						(outgoingSum - 1.0) abs > OPMcRecognizer probabilitySumTolerance ] ]
+		ifFound: [ :invalidState |
+				UIManager default abort: (self invalidOutgoingProbabilitySumMessageFor: invalidState).
+				^ false ].
 	^ true
 ]
 
@@ -390,6 +399,20 @@ OPMcSimulator >> inputRowLayout [
 		  add: delayLabel width: 70;
 		  add: delayDropList width: 75;
 		  yourself
+]
+
+{ #category : 'private' }
+OPMcSimulator >> invalidOutgoingProbabilitySumMessageFor: aState [
+
+	| stateName outgoingSum |
+	stateName := aState name ifNil: [ '' ] ifNotNil: [ :name | name asString ].
+	outgoingSum := aState outgoing sum: [ :eachTransition | OPMcRecognizer parseProbabilityFrom: eachTransition name ].
+	^ String streamContents: [ :stream |
+			  stream nextPutAll: 'Outgoing probabilities from state '''.
+			  stream nextPutAll: (stateName ifEmpty: [ 'unnamed' ]).
+			  stream nextPutAll: ''' sum to '.
+			  stream print: (outgoingSum round: 4).
+			  stream nextPutAll: ' (expected 1.0).' ]
 ]
 
 { #category : 'private' }

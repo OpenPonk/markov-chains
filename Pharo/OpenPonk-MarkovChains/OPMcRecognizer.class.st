@@ -21,19 +21,42 @@ Class {
 	#tag : 'Simulations'
 }
 
-{ #category : 'parsing' }
-OPMcRecognizer class >> parseProbabilityFrom: aString [
+{ #category : 'private' }
+OPMcRecognizer class >> parseFiniteFloatFrom: aString [
 
 	| trimmed stream parsed floatValue |
-	aString ifNil: [ ^ nil ].
 	trimmed := aString asString trimBoth.
 	trimmed isEmpty ifTrue: [ ^ nil ].
 	stream := trimmed readStream.
 	parsed := Number readFrom: stream ifFail: [ ^ nil ].
 	stream atEnd ifFalse: [ ^ nil ].
 	floatValue := parsed asFloat.
-	(floatValue isNaN or: [ floatValue isInfinite or: [ floatValue < 0.0 ] ]) ifTrue: [ ^ nil ].
+	(floatValue isNaN or: [ floatValue isInfinite ]) ifTrue: [ ^ nil ].
 	^ floatValue
+]
+
+{ #category : 'parsing' }
+OPMcRecognizer class >> parseProbabilityFrom: aString [
+
+	| trimmed slashIndex numerator denominator floatValue |
+	aString ifNil: [ ^ nil ].
+	trimmed := aString asString trimBoth.
+	trimmed isEmpty ifTrue: [ ^ nil ].
+	slashIndex := trimmed indexOf: $/.
+	slashIndex > 0 ifTrue: [
+			numerator := self parseFiniteFloatFrom: (trimmed copyFrom: 1 to: slashIndex - 1).
+			denominator := self parseFiniteFloatFrom: (trimmed copyFrom: slashIndex + 1 to: trimmed size).
+			(numerator isNil or: [ denominator isNil or: [ numerator < 0.0 or: [ denominator <= 0.0 ] ] ]) ifTrue: [ ^ nil ].
+			^ numerator / denominator ].
+	floatValue := self parseFiniteFloatFrom: trimmed.
+	(floatValue isNil or: [ floatValue < 0.0 ]) ifTrue: [ ^ nil ].
+	^ floatValue
+]
+
+{ #category : 'constants' }
+OPMcRecognizer class >> probabilitySumTolerance [
+
+	^ 0.0001
 ]
 
 { #category : 'accessing' }
@@ -62,12 +85,9 @@ OPMcRecognizer >> back [
 	canContinue := true.
 	consumed top isState ifTrue: [
 			self decrementActivationsOf: consumed top.
-			self decrementGC ].
+			self decrementGCInclZero ].
 	consumedBack push: consumed pop.
-	consumed ifEmpty: [
-			self goTo: consumedBack top.
-			^ self ].
-	self goTo: consumed top
+	self goTo: consumedBack top
 ]
 
 { #category : 'accessing' }
@@ -293,7 +313,7 @@ OPMcRecognizer >> input: aCollection startingAt: aState for: idleTime [
 		initializeInput: aCollection
 		startingAt: aState
 		for: idleTime
-		initialCounter: 1
+		initialCounter: 0
 ]
 
 { #category : 'stepping' }
@@ -345,35 +365,26 @@ OPMcRecognizer >> missingPredictedTransitionReasonFrom: aState [
 { #category : 'accessing' }
 OPMcRecognizer >> next [
 
-	| transition |
-	consumedBack isNotEmpty
-		ifTrue: [
-				canContinue ifFalse: [ ^ self beComplete ].
-				current isTransition ifTrue: [
-						consumed push: consumedBack pop.
-						^ self goTo: current target ].
-				globalCounter = input asNumber ifTrue: [
-						self incrementActivationsOf: current.
-						^ self beComplete ].
-				(current isState and: [ consumed size > 1 ]) ifTrue: [
-						self incrementActivationsOf: current.
-						self incrementGC ].
-				consumed push: consumedBack pop.
-				consumedBack isNotEmpty ifTrue: [ ^ self goTo: consumedBack top ].
-				consumed top isTransition ifTrue: [ ^ self goTo: consumed top target ] ]
-		ifFalse: [
-				consumed push: current.
-				canContinue ifFalse: [ ^ self beComplete ].
-				current isTransition ifTrue: [ ^ self goTo: current target ].
-				globalCounter = input asNumber ifTrue: [
-						path push: current.
-						self incrementActivationsOf: current.
-						^ self beComplete ].
-				(current isState and: [ consumed size > 1 ]) ifTrue: [
-						path push: current.
-						self incrementActivationsOf: current.
-						self incrementGC ] ].
-
+	| transition targetSteps |
+	canContinue ifFalse: [ ^ self beComplete ].
+	targetSteps := input asNumber.
+	consumedBack isNotEmpty ifTrue: [
+			consumed push: consumedBack pop.
+			consumed top isState ifTrue: [
+					self incrementActivationsOf: consumed top.
+					self incrementGCInclZero.
+					globalCounter = targetSteps ifTrue: [ ^ self beComplete ] ].
+			consumedBack isNotEmpty ifTrue: [ ^ self goTo: consumedBack top ].
+			consumed top isTransition ifTrue: [ ^ self goTo: consumed top target ].
+			transition := self selectRandomTransitionFrom: current.
+			transition ifNil: [ ^ self ].
+			^ self goTo: transition ].
+	consumed push: current.
+	current isTransition ifTrue: [ ^ self goTo: current target ].
+	path push: current.
+	self incrementActivationsOf: current.
+	self incrementGCInclZero.
+	globalCounter = targetSteps ifTrue: [ ^ self beComplete ].
 	transition := self selectRandomTransitionFrom: current.
 	transition ifNil: [ ^ self ].
 	self goTo: transition
@@ -447,7 +458,7 @@ OPMcRecognizer >> predictedInput: aCollection startingAt: aState for: idleTime [
 { #category : 'initialization' }
 OPMcRecognizer >> reset [
 
-	self resetWithInitialCounter: 1
+	self resetWithInitialCounter: 0
 ]
 
 { #category : 'actions' }
@@ -503,11 +514,12 @@ OPMcRecognizer >> selectRandomTransitionFrom: aState [
 					weight > 0.0 ifTrue: [
 							sum := sum + weight.
 							(selected isNil and: [ roll < sum ]) ifTrue: [ selected := eachTransition ] ] ] ].
-	selected ifNotNil: [ ^ selected ].
-	self
-		completeWithTargetCount: input asNumber
-		failureReason: (self noTransitionSelectedReasonFor: aState probabilitySum: sum hasInvalid: hasInvalid).
-	^ nil
+	(hasInvalid or: [ sum > (1.0 + self class probabilitySumTolerance) or: [ selected isNil ] ]) ifTrue: [
+			self
+				completeWithTargetCount: input asNumber
+				failureReason: (self noTransitionSelectedReasonFor: aState probabilitySum: sum hasInvalid: hasInvalid).
+			^ nil ].
+	^ selected
 ]
 
 { #category : 'private' }
@@ -519,7 +531,7 @@ OPMcRecognizer >> stateDisplayNameFor: aState [
 { #category : 'actions' }
 OPMcRecognizer >> stop [
 
-	self stopWithInitialCounter: 1
+	self stopWithInitialCounter: 0
 ]
 
 { #category : 'actions' }

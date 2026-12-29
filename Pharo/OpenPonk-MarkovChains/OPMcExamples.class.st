@@ -25,17 +25,11 @@ OPMcExamples class >> exampleMarkovChain [
 	| mc states stateNames |
 	mc := OPMc named: 'Markov Chain Example'.
 
-	stateNames := #( 'a' 'b' 'c' 'd' 'e' 'f' 'g' 'h' 'i' 'j' 'k' 'l' 'm'
-	                 'n' 'o' 'p' 'q' 'r' 's' 't' 'u' 'v' 'w' 'x' 'y' 'z'
-	                 'At' ).
+	stateNames := #( 'a' 'b' 'c' 'd' 'e' 'f' 'g' 'h' 'i' 'j' 'k' 'l' 'm' 'n' 'o' 'p' 'q' 'r' 's' 't' 'u' 'v' 'w' 'x' 'y' 'z' 'At' ).
 
-	states := Array new: 27.
-	1 to: states size do: [ :i |
-		states at: i put: (OPMcState named: (stateNames at: i)).
-		mc add: (states at: i) ].
-
-	states do: [ :stateFrom |
-		states do: [ :stateTo | mc add: (stateFrom => stateTo name: '0.04') ] ].
+	states := stateNames collect: [ :eachName | OPMcState named: eachName ].
+	mc addAll: states.
+	mc addAll: (states flatCollect: [ :stateFrom | states collect: [ :stateTo | stateFrom => stateTo name: '1/27' ] ]).
 
 	^ mc
 ]

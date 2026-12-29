@@ -88,9 +88,9 @@ OPMcSimulatorTest >> testAsyncDeferredPlayFinishesImmediatelyWithoutEnteringStep
 				enteredDelayWait := true.
 				waitSemaphore waitTimeoutMilliseconds: 5000 ].
 	[
-		simulator input text: '1'.
+		simulator input text: '2'.
 		simulator startAction.
-		[ simulator recognizer canContinue and: [ simulator recognizer globalCounter < 1 ] ] whileTrue: [ simulator nextAction ].
+		2 timesRepeat: [ simulator nextAction ].
 		self assert: simulator recognizer canContinue description: 'One final step must remain before Play'.
 
 		simulator runAction.
@@ -113,7 +113,7 @@ OPMcSimulatorTest >> testAsyncDeferredPlayFinishesImmediatelyWithoutEnteringStep
 { #category : 'tests' }
 OPMcSimulatorTest >> testCanStartSimulationRejectsInvalidTransitionProbabilities [
 
-	| abortMessages invalidTransition unnamedSource unnamedTarget |
+	| abortMessages invalidTransition unnamedSource unnamedTarget companionTransition |
 	abortMessages := OrderedCollection new.
 	(UIManager default stub abort: Any) will: [ :message | abortMessages add: message ].
 	[
@@ -150,14 +150,69 @@ OPMcSimulatorTest >> testCanStartSimulationRejectsInvalidTransitionProbabilities
 			assert: (abortMessages last includesSubstring: 'unnamed')
 			description: 'Abort message for unnamed endpoints must use unnamed fallback'.
 
+		companionTransition := OPMcTransition from: stateGamma to: stateGamma named: '1.0'.
+		markovChain add: companionTransition.
 		invalidTransition
 			source: stateGamma;
 			target: stateAlpha;
 			name: '0'.
 		self
 			assert: simulator canStartSimulation
-			description: 'Zero transition probability must be accepted as valid non-negative number' ] ensure: [
+			description: 'Zero transition probability must be accepted when outgoing probabilities sum to 1.0' ] ensure: [
 		UIManager default recoverFromGHMutation ]
+]
+
+{ #category : 'tests' }
+OPMcSimulatorTest >> testCanStartSimulationValidatesOutgoingProbabilitySumAndAcceptsFractions [
+
+	| abortMessages extraTransition unnamedState unnamedTransition fractionChain fractionStates fractionProject fractionProjectController fractionDiagramController |
+	abortMessages := OrderedCollection new.
+	(UIManager default stub abort: Any) will: [ :message | abortMessages add: message ].
+	[
+		simulator input text: '3'.
+		extraTransition := OPMcTransition from: stateAlpha to: stateGamma named: '0.5'.
+		markovChain add: extraTransition.
+		self deny: simulator canStartSimulation description: 'Outgoing probabilities summing above 1.0 must fail preconditions'.
+		self assert: abortMessages size equals: 1.
+		self assert: (abortMessages last includesSubstring: '1.5') description: 'Abort message must report actual outgoing sum'.
+
+		markovChain remove: extraTransition.
+		extraTransition := OPMcTransition from: stateGamma to: stateAlpha named: '0.4'.
+		markovChain add: extraTransition.
+		self deny: simulator canStartSimulation description: 'Outgoing probabilities summing below 1.0 must fail preconditions'.
+		self assert: abortMessages size equals: 2.
+		self
+			assert: (abortMessages last includesSubstring: '0.4')
+			description: 'Abort message must report actual outgoing sum below 1.0'.
+
+		markovChain remove: extraTransition.
+		unnamedState := OPMcState new
+			                name: nil;
+			                yourself.
+		unnamedTransition := OPMcTransition from: unnamedState to: stateAlpha named: '0.4'.
+		markovChain
+			add: unnamedState;
+			add: unnamedTransition.
+		self deny: simulator canStartSimulation description: 'Unnamed state with invalid outgoing sum must fail preconditions'.
+		self assert: abortMessages size equals: 3.
+		self
+			assert: (abortMessages last includesSubstring: 'unnamed')
+			description: 'Abort message for unnamed state must use unnamed fallback'.
+
+		fractionChain := OPMc named: 'Uniform Fraction Chain'.
+		fractionStates := #( 's1' 's2' 's3' ) collect: [ :eachName | OPMcState named: eachName ].
+		fractionChain addAll: fractionStates.
+		fractionChain addAll: (fractionStates flatCollect: [ :sourceState |
+				 fractionStates collect: [ :targetState | OPMcTransition from: sourceState to: targetState named: '1/3' ] ]).
+		fractionProject := OPProject named: 'Fraction MC Project'.
+		fractionProject addModel: fractionChain.
+		fractionProjectController := OPProjectController forProject: fractionProject.
+		fractionDiagramController := OPMcController new.
+		fractionProjectController addDiagramController: fractionDiagramController.
+		fractionDiagramController model: fractionChain.
+		simulator diagramController: fractionDiagramController.
+		self assert: simulator canStartSimulation description: 'Uniform fraction transitions summing to 1.0 must pass preconditions' ]
+		ensure: [ UIManager default recoverFromGHMutation ]
 ]
 
 { #category : 'tests' }
@@ -186,11 +241,12 @@ OPMcSimulatorTest >> testIdleGuardsDelaySelectionReopenAndResetWhileStarted [
 	simulator startAction.
 	simulator runSynchronously.
 	stateTable := simulator instVarNamed: #stateTable.
+	self assert: (stateTable columns second evaluation value: stateAlpha) equals: 1.
 	self assert: (stateTable columns second evaluation value: stateBeta) equals: 1.
-	self assert: (stateTable columns second evaluation value: stateGamma) equals: 1.
 	simulator runAction.
 	simulator resetAction.
 	self deny: simulator stopButton isEnabled description: 'Reset while started must stop simulation cleanly'.
+	self assert: (simulator recognizer activationsOf: stateAlpha) equals: 0.
 	self assert: (simulator recognizer activationsOf: stateBeta) equals: 0.
 	self assert: (stateTable columns second evaluation value: stateBeta) equals: 0.
 
@@ -344,7 +400,7 @@ OPMcSimulatorTest >> testPlayPauseToggleStepDelayAndPreconditionsValidation [
 	self assert: abortMessages size equals: 3.
 
 	simulator diagramController: diagramController.
-	simulator input text: '2'.
+	simulator input text: '3'.
 	simulator startButton click.
 	self assert: simulator runButton label equals: 'Play'.
 
@@ -373,6 +429,7 @@ OPMcSimulatorTest >> testPlayPauseToggleStepDelayAndPreconditionsValidation [
 	self deny: (completedSemaphore waitTimeoutSeconds: 2) description: 'Resuming Play must run to completion'.
 	self assert: simulator runButton label equals: 'Play'.
 	self deny: simulator runButton isEnabled description: 'Play must be disabled after completion'.
+	self assert: (simulator recognizer activationsOf: stateAlpha) equals: 1.
 	self assert: (simulator recognizer activationsOf: stateBeta) equals: 1.
 	self assert: (simulator recognizer activationsOf: stateGamma) equals: 1
 ]
