@@ -1,6 +1,6 @@
 # MC Diagram
 
-The **MC Diagram** (Markov Chain) models discrete-time stochastic processes with states and weighted transition probabilities, and provides random simulation, predicted-path simulation, GraphML import/export, and a local web server view.
+The **MC Diagram** (Markov Chain) models discrete-time stochastic processes with states and weighted transition probabilities, and provides random simulation, predicted-path simulation, and GraphML import/export.
 
 ![MC Diagram Markov Weather example](../images/notation-markov-chains.png)
 
@@ -9,7 +9,7 @@ The **MC Diagram** (Markov Chain) models discrete-time stochastic processes with
 | Palette Tool | Use | Key Properties |
 | --- | --- | --- |
 | **State** | Represents a state of the Markov chain (circle). | **Name** (for example, `sunny`, `cloudy`, `rainy`). |
-| **Transition** | Directed edge between states (including self-loops). | **Name** (transition probability such as `0.6`, `0.3`, `0.1`; outgoing probabilities from each state should sum to `1.0`). |
+| **Transition** | Directed edge between states (including self-loops). | **Name** (transition probability as a decimal or fraction such as `0.6`, `0.3`, `1/3`, `1/27`; outgoing probabilities from each state must sum to `1.0`). |
 
 **Quick-create adornments:** Select a state to show small icon buttons next to its border for quickly creating a transition or another state.
 
@@ -27,8 +27,6 @@ The **MC Diagram** (Markov Chain) models discrete-time stochastic processes with
 - **GraphML Export and Import:**
   - Click **Model → Export as GraphML...** to save the Markov chain to a `.graphml` (or `.xml`) file.
   - Click **Model → Import from GraphML...** to load a Markov chain from a GraphML file into the active editor; OpenPonk refreshes the **Project Tree**, displays all elements, and runs the default layout.
-- **Local Web Server:**
-  - Click **Model → Launch Server** to start a local HTTP server on port `8080` serving the active Markov chain view.
 
 For general editing, waypoints, layouts, and PNG/SVG/PDF export, see [Working with Diagrams](../working-with-diagrams.md) and [Saving and Exporting](../saving-and-exporting.md).
 
